@@ -1,5 +1,7 @@
+// Plain-Java CLI runner (SPEC.md §8). Deliberately does not depend on LibGDX at all — it only
+// needs `sim`, and skipping the gdx-backend-headless application lifecycle keeps startup and
+// the dependency graph simple for something that's just "loop ticks, write files."
 apply plugin: 'application'
-
 
 java.sourceCompatibility = 17
 java.targetCompatibility = 17
@@ -7,14 +9,19 @@ if (JavaVersion.current().isJava9Compatible()) {
         compileJava.options.release.set(17)
 }
 
-application.mainClass = "io.github.some_example_name.headless.HeadlessLauncher"
+application.mainClass = "com.fishsim.headless.HeadlessRunner"
 application.applicationName = appName
 eclipse.project.name = appName + '-headless'
 
 dependencies {
-  implementation "com.badlogicgames.gdx:gdx-backend-headless:$gdxVersion"
-  implementation "com.badlogicgames.gdx:gdx-platform:$gdxVersion:natives-desktop"
-  implementation project(':core')
+  implementation project(':sim')
+}
+
+// The example CLI invocation in SPEC.md §8 uses paths like `configs/default.json` relative to
+// the repo root, so match that when running via `gradlew :headless:run` too (the `application`
+// plugin's default working directory is this module's own directory).
+run {
+  workingDir = rootProject.projectDir
 }
 
 jar {

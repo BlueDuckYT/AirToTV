@@ -1,0 +1,7 @@
+{
+  "tickRate": 30,
+  "worldWidth": 1000.0,
+  "worldHeight": 1000.0,
+  "seed": 1,
+  "maxTicksPerFrame": 10
+}

@@ -1,35 +1,56 @@
-# YourProjectName
+# Fish Evolution Simulator
 
-A [libGDX](https://libgdx.com/) project generated with [gdx-liftoff](https://github.com/libgdx/gdx-liftoff).
+A 2D aquatic ecosystem where fish carry genomes, compete for food, hunt and flee, reproduce with
+mutation, and diverge into distinct species over thousands of generations — nothing about
+species, predators, or strategies is hardcoded; it all emerges from genetics, energy economics,
+and environmental pressure.
 
-This project was generated with a template including simple application launchers and an `ApplicationAdapter` extension that draws libGDX logo.
+See `SPEC.md` for the full design spec (source of truth) and `docs/` for architecture, config,
+gene, and decision documentation as the project grows.
 
-## Platforms
+Built with [LibGDX](https://libgdx.com/), generated with [gdx-liftoff](https://github.com/libgdx/gdx-liftoff).
 
-- `core`: Main module with the application logic shared by all platforms.
-- `lwjgl3`: Primary desktop platform using LWJGL3; was called 'desktop' in older docs.
-- `headless`: Desktop platform without a graphical interface.
+## Modules
+
+- `sim`: Pure Java simulation core — world, genome, ecology, speciation, stats. No LibGDX
+  dependency, so it runs the same in a unit test, headless, or behind the renderer.
+- `core`: LibGDX rendering, camera, input, UI. Reads `sim` state; never mutates it except by
+  advancing ticks at tick boundaries.
+- `lwjgl3`: Desktop launcher (LWJGL3 backend).
+- `headless`: Plain-Java CLI for fast, graphics-free experiments (see `SPEC.md` §8).
+- `configs`: JSON config presets (e.g. `configs/default.json`).
+
+## Running
+
+```bash
+# Desktop app
+./gradlew lwjgl3:run
+
+# Headless experiment
+./gradlew :headless:run --args="--config configs/default.json --seed 42 --ticks 500000 --out runs/run42"
+
+# Tests
+./gradlew test
+```
+
+### Desktop controls
+
+- `Space`: pause / resume
+- `.`: step one tick (while paused)
+- `1` / `2` / `3` / `4`: 1x / 2x / 5x / 10x speed
+- `M`: Max speed (simulate as fast as possible, render occasionally)
+- `WASD` / arrow keys: pan camera
+- Scroll wheel: zoom
 
 ## Gradle
 
-This project uses [Gradle](https://gradle.org/) to manage dependencies.
-The Gradle wrapper was included, so you can run Gradle tasks using `gradlew.bat` or `./gradlew` commands.
-Useful Gradle tasks and flags:
+This project uses [Gradle](https://gradle.org/) to manage dependencies. The Gradle wrapper is
+included, so use `gradlew.bat` / `./gradlew`. Useful tasks:
 
-- `--continue`: when using this flag, errors will not stop the tasks from running.
-- `--daemon`: thanks to this flag, Gradle daemon will be used to run chosen tasks.
-- `--offline`: when using this flag, cached dependency archives will be used.
-- `--refresh-dependencies`: this flag forces validation of all dependencies. Useful for snapshot versions.
 - `build`: builds sources and archives of every project.
-- `cleanEclipse`: removes Eclipse project data.
-- `cleanIdea`: removes IntelliJ project data.
-- `clean`: removes `build` folders, which store compiled classes and built archives.
-- `eclipse`: generates Eclipse project data.
-- `headless:run`: starts the headless application. Note: if headless sources were not modified - and the application still creates `ApplicationListener` from `core` project - this task might fail due to no graphics support.
-- `idea`: generates IntelliJ project data.
-- `lwjgl3:jar`: builds application's runnable jar, which can be found at `lwjgl3/build/libs`.
-- `lwjgl3:run`: starts the application.
-- `test`: runs unit tests (if any).
+- `test`: runs unit tests.
+- `lwjgl3:run`: starts the desktop application.
+- `headless:run`: starts the headless CLI runner.
+- `clean`: removes `build` folders.
 
-Note that most tasks that are not specific to a single project can be run with `name:` prefix, where the `name` should be replaced with the ID of a specific project.
-For example, `core:clean` removes `build` folder only from the `core` project.
+Most tasks can be scoped to a single module with a `name:` prefix, e.g. `sim:test`.

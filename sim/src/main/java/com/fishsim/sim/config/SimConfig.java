@@ -1,0 +1,41 @@
+package com.fishsim.sim.config;
+
+/**
+ * All tunable simulation numbers, loaded from JSON (SPEC.md §3.4). No magic numbers belong in
+ * sim logic; add a field here (with a matching entry in docs/CONFIG.md) instead.
+ *
+ * Plain fields with default values so a config JSON can omit any field it doesn't care about
+ * (Gson leaves missing fields at their Java default / this class's field initializer).
+ */
+public final class SimConfig {
+
+    /** Simulated ticks per simulated second. Fixed timestep (SPEC.md §3.2). */
+    public double tickRate = 30.0;
+
+    /** World bounds in world units. */
+    public double worldWidth = 1000.0;
+    public double worldHeight = 1000.0;
+
+    /** Default RNG seed, used when nothing overrides it (e.g. a --seed CLI flag). */
+    public long seed = 1L;
+
+    /**
+     * Safety cap on how many ticks a single real-time frame is allowed to simulate before
+     * giving up and letting the render loop catch up, so a slow frame (or a debugger pause)
+     * can't spiral into simulating forever ("spiral of death").
+     */
+    public int maxTicksPerFrame = 10;
+
+    public void validate() {
+        if (tickRate <= 0) {
+            throw new IllegalArgumentException("tickRate must be positive, was " + tickRate);
+        }
+        if (worldWidth <= 0 || worldHeight <= 0) {
+            throw new IllegalArgumentException(
+                "worldWidth/worldHeight must be positive, was " + worldWidth + "x" + worldHeight);
+        }
+        if (maxTicksPerFrame <= 0) {
+            throw new IllegalArgumentException("maxTicksPerFrame must be positive, was " + maxTicksPerFrame);
+        }
+    }
+}

@@ -13,6 +13,11 @@ gradle-app.setting
 /headless/build/
 /server/build/
 /shared/build/
+/sim/build/
+
+## Fish Evolution Simulator:
+# Headless runner output (SPEC.md section 8) - generated experiment data, not source.
+/runs/
 
 ## Java:
 *.class
