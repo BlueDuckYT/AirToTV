@@ -16,6 +16,9 @@ import java.util.Arrays;
  * Body mass and metabolism rate are gene-driven (SPEC.md §5) but fixed at birth (no growth model
  * yet), so they're read out of the genome once in {@link #spawn} and cached in plain arrays —
  * the per-tick hot loop in {@code FishSystem} never has to touch a {@code Genome} object.
+ * {@code speedMultiplier} is likewise cached: it's metabolismRate relative to the registry
+ * default, the modeled upside of a high metabolism (SPEC.md §5.3: "faster energy use, faster ...
+ * movement") that offsets its energy cost (Milestone 4 — see docs/DECISIONS.md).
  */
 public final class FishPopulation {
 
@@ -27,6 +30,7 @@ public final class FishPopulation {
     private double[] energy;
     private double[] mass;
     private double[] metabolismRate;
+    private double[] speedMultiplier;
     private long[] age;
     private Genome[] genome;
     private int count;
@@ -41,6 +45,7 @@ public final class FishPopulation {
         energy = new double[capacity];
         mass = new double[capacity];
         metabolismRate = new double[capacity];
+        speedMultiplier = new double[capacity];
         age = new long[capacity];
         genome = new Genome[capacity];
     }
@@ -56,7 +61,9 @@ public final class FishPopulation {
         this.wanderAngle[i] = 0;
         this.energy[i] = energy;
         this.mass[i] = genome.get(GeneRegistry.BODY_LENGTH_INDEX);
-        this.metabolismRate[i] = genome.get(GeneRegistry.METABOLISM_RATE_INDEX);
+        double metabolism = genome.get(GeneRegistry.METABOLISM_RATE_INDEX);
+        this.metabolismRate[i] = metabolism;
+        this.speedMultiplier[i] = metabolism / GeneRegistry.METABOLISM_RATE_DEFAULT;
         this.age[i] = 0;
         this.genome[i] = genome;
         return i;
@@ -74,6 +81,7 @@ public final class FishPopulation {
             energy[i] = energy[last];
             mass[i] = mass[last];
             metabolismRate[i] = metabolismRate[last];
+            speedMultiplier[i] = speedMultiplier[last];
             age[i] = age[last];
             genome[i] = genome[last];
         }
@@ -93,6 +101,7 @@ public final class FishPopulation {
         energy = Arrays.copyOf(energy, newCapacity);
         mass = Arrays.copyOf(mass, newCapacity);
         metabolismRate = Arrays.copyOf(metabolismRate, newCapacity);
+        speedMultiplier = Arrays.copyOf(speedMultiplier, newCapacity);
         age = Arrays.copyOf(age, newCapacity);
         genome = Arrays.copyOf(genome, newCapacity);
     }
@@ -149,6 +158,11 @@ public final class FishPopulation {
 
     public double metabolismRate(int i) {
         return metabolismRate[i];
+    }
+
+    /** metabolismRate relative to the registry default; the speed/acceleration upside of a high metabolism. */
+    public double speedMultiplier(int i) {
+        return speedMultiplier[i];
     }
 
     public long age(int i) {

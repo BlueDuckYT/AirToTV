@@ -10,9 +10,11 @@ import com.fishsim.sim.spatial.IntList;
 import com.fishsim.sim.spatial.SpatialHash;
 
 /**
- * Per-tick fish behavior: steering (still fixed weights; only body mass and metabolism are
- * gene-driven so far), movement physics, energy accounting, eating, aging, death, and asexual
- * reproduction (SPEC.md §4.1, §4.3, §4.4, §4.6 stage 1, §4.7).
+ * Per-tick fish behavior: steering (still fixed weights — no gene weights them yet), movement
+ * physics, energy accounting, eating, aging, death, and asexual reproduction (SPEC.md §4.1,
+ * §4.3, §4.4, §4.6 stage 1, §4.7). bodyLength and metabolismRate are gene-driven and, as of
+ * Milestone 4, each carries both a cost and a modeled benefit (see docs/DECISIONS.md) so
+ * selection has a real tradeoff to act on rather than a one-directional pressure.
  */
 public final class FishSystem {
 
@@ -145,9 +147,15 @@ public final class FishSystem {
             ay += push * (dy / dist);
         }
 
+        // metabolismRate's modeled upside (Milestone 4): a high-metabolism fish can accelerate
+        // and swim faster, at the energy cost already charged below — not a cost-free gene.
+        double speedMultiplier = fish.speedMultiplier(i);
+        double maxAcceleration = config.maxAcceleration * speedMultiplier;
+        double maxSpeed = config.maxSpeed * speedMultiplier;
+
         double accelMagnitude = Math.hypot(ax, ay);
-        if (accelMagnitude > config.maxAcceleration) {
-            double scale = config.maxAcceleration / accelMagnitude;
+        if (accelMagnitude > maxAcceleration) {
+            double scale = maxAcceleration / accelMagnitude;
             ax *= scale;
             ay *= scale;
         }
@@ -155,11 +163,11 @@ public final class FishSystem {
         double vx = fish.vx(i) * config.dragRetentionPerTick + ax * dt;
         double vy = fish.vy(i) * config.dragRetentionPerTick + ay * dt;
         double speed = Math.hypot(vx, vy);
-        if (speed > config.maxSpeed) {
-            double scale = config.maxSpeed / speed;
+        if (speed > maxSpeed) {
+            double scale = maxSpeed / speed;
             vx *= scale;
             vy *= scale;
-            speed = config.maxSpeed;
+            speed = maxSpeed;
         }
 
         double newX = px + vx * dt;
@@ -181,11 +189,17 @@ public final class FishSystem {
 
         double mass = fish.mass(i);
         double movementCost = config.movementCostCoefficient * speed * speed * mass * dt;
-        double basalMetabolism = fish.metabolismRate(i) * Math.pow(mass, 0.75) * dt;
+        double massScaling = Math.pow(mass, 0.75); // Kleiber's law
+        double basalMetabolism = fish.metabolismRate(i) * massScaling * dt;
 
+        // bodyLength's modeled upside (Milestone 4): a bigger mouth eats more per tick, scaled
+        // the same way as basal metabolism (mass^0.75) so bodyLength's basal-cost-to-intake
+        // *ratio* doesn't itself depend on size — the real tradeoff is that movement cost is
+        // still linear in mass while intake isn't, and reproduction thresholds are flat absolute
+        // energy amounts, not mass-scaled (see docs/DECISIONS.md for the resulting dynamics).
         int newCx = algae.cellX(newX);
         int newCy = algae.cellY(newY);
-        double eaten = algae.consume(newCx, newCy, config.eatRate * dt);
+        double eaten = algae.consume(newCx, newCy, config.eatRate * massScaling * dt);
 
         double newEnergy = fish.energy(i) - movementCost - basalMetabolism + eaten * config.digestionEfficiency;
         long newAge = fish.age(i) + 1;

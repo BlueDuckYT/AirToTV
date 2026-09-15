@@ -80,9 +80,13 @@ public final class GeneRegistry {
     public static final int METABOLISM_RATE_INDEX = STANDARD.register(new GeneDef(
         "metabolismRate", "Metabolism Rate", "physiology",
         0.003f, 0.03f, 0.01f, 0.002f,
-        "Basal metabolism per tick = metabolismRate * mass^0.75. Directly costs energy every "
-            + "tick; Milestone 4 ties a modeled upside (growth/speed) to this gene so selection "
-            + "has a reason not to just drive it to the minimum."));
+        "Basal metabolism per tick = metabolismRate * mass^0.75. Costs energy every tick, but "
+            + "also scales max speed/acceleration (SPEC.md §5.3: \"faster energy use, faster ... "
+            + "movement\") relative to this gene's default, so a high-metabolism fish swims "
+            + "faster at a real energy cost, not just a cost (Milestone 4)."));
+
+    /** metabolismRate's default, used to express its speed-multiplier upside (see {@link com.fishsim.sim.fish.FishPopulation}). */
+    public static final float METABOLISM_RATE_DEFAULT = 0.01f;
 
     public static final int CLUTCH_SIZE_INDEX = STANDARD.register(new GeneDef(
         "clutchSize", "Clutch Size", "reproduction",

@@ -33,14 +33,14 @@ uniform across all fish.
 | `fish.maxPopulation` | int | `5000` | Hard cap: reproduction stops once this many fish are alive. A blunt safeguard against unbounded population growth (SPEC.md §11), not emergent carrying capacity — see `docs/DECISIONS.md`. |
 | `fish.startingEnergy` | double | `5.0` | Energy each spawned fish starts with. |
 | `fish.maxAgeTicks` | long | `30000` | Ticks a fish can live before dying of old age (1000 sim-seconds at the default tick rate). |
-| `fish.maxSpeed` | double | `60.0` | Speed cap, world units/sim-second. |
-| `fish.maxAcceleration` | double | `90.0` | Cap on combined steering acceleration, world units/sim-second². |
+| `fish.maxSpeed` | double | `60.0` | Speed cap for a fish with the registry-default metabolismRate, world units/sim-second. Scaled per-fish by `metabolismRate / METABOLISM_RATE_DEFAULT` (Milestone 4 — see `docs/GENES.md`). |
+| `fish.maxAcceleration` | double | `90.0` | Same idea as `maxSpeed`, for combined steering acceleration, world units/sim-second². |
 | `fish.dragRetentionPerTick` | double | `0.96` | Fraction of velocity kept each tick after drag; `1` = no drag, `0` = stops instantly. |
 | `fish.movementCostCoefficient` | double | `0.00008` | Movement cost per tick = `movementCostCoefficient * speed^2 * mass`. |
 | `fish.reproductionScatterRadius` | double | `10.0` | How far (world units) a newborn is placed from its parent. |
 | `fish.senseRadius` | double | `60.0` | How far (world units) a fish scans the algae grid for the richest nearby cell. |
 | `fish.eatThreshold` | double | `1.0` | Minimum cell energy considered worth seeking out or eating. |
-| `fish.eatRate` | double | `1.0` | Max energy a fish can strip from its current cell per tick. |
+| `fish.eatRate` | double | `1.0` | Max energy a fish can strip from its current cell per tick, per unit of `mass^0.75` (Milestone 4 — a bigger `bodyLength` raises this ceiling, same scaling as basal metabolism). |
 | `fish.digestionEfficiency` | double | `0.7` | Fraction of eaten energy actually retained; the rest is digestion loss (not created energy). |
 | `fish.separationRadius` | double | `15.0` | Personal-space radius for the soft fish-fish separation steering force. |
 | `fish.spatialCellSize` | double | `60.0` | Spatial hash cell size for fish neighbor queries (SPEC.md §4.4); should cover the largest interaction radius in use. |

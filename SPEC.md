@@ -268,6 +268,8 @@ Divergence requires **different pressures in different places** plus **restricte
 
 **Ideas for Claude Code to consider adding:** electroreception, venom vs passive toxicity, sex/two-sex system with sexual dimorphism, ink/burst escape, burrowing, mimicry of another species' colors, cleaner-fish symbiosis, air breathing for low-oxygen zones, schooling signal patterns, courtship displays, migration instinct, sleep, and anything else that creates interesting tradeoffs.
 
+**User request (2026-09-15), for Milestone 6 (Predation):** predators should develop color preferences for what they target — a `preyColorPreference` gene on the predator side, mirroring the existing mate-preference-hue mechanic (§5.3 Reproduction) but for prey detection/targeting instead of mate choice. This preference should drift over time via the same ordinary mutation mechanism every other gene uses (§4.7) — no hardcoded "track the most abundant prey color" rule. The tracking-abundance behavior should fall out on its own: predators whose preference happens to match whatever prey color is currently common eat better and out-reproduce predators whose preference doesn't, so the *population's* preference drifts toward abundant prey colors as a selection outcome, not a scripted one. That in turn should create real search-image / frequency-dependent selection pressure on prey: a rare or novel hue becomes safer purely because fewer predators' preferences happen to match it yet, reinforcing camouflage/mimicry/aposematism dynamics (§4.8) with a genuine predator-prey coevolutionary feedback loop instead of a fixed detection formula.
+
 ---
 
 ## 6. Speciation and Phylogeny

@@ -110,6 +110,24 @@ actually checks (SPEC.md §11).
   `clutchSize` mutated-clone offspring, scattered near the parent, paying `clutchSize × eggEnergy`
   from their own energy.
 
+## Tradeoffs (SPEC.md §12 Milestone 4)
+
+`bodyLength` and `metabolismRate` each carry both a cost and a benefit, so selection has an actual
+tradeoff to weigh rather than a one-directional pressure toward a gene's minimum:
+
+- `bodyLength` doubles as mass, which costs more in basal metabolism and movement (Milestones
+  2-3) but also raises the per-tick eating-rate ceiling (`eatRate × mass^0.75`, same exponent as
+  basal metabolism, deliberately — see `docs/DECISIONS.md`).
+- `metabolismRate` costs energy every tick but also scales `maxSpeed`/`maxAcceleration` via a
+  cached `speedMultiplier = metabolismRate / GeneRegistry.METABOLISM_RATE_DEFAULT` in
+  `FishPopulation` (same caching pattern as mass, for the same hot-loop reason).
+
+`sim.world.WorldSelectionTest` verifies selection actually acts on this (SPEC.md's explicit
+Milestone 4 requirement) by seeding a 50/50 mix of two genotypes and measuring which one a real
+reproduction/death run under scarcity ends up dominated by, rather than asserting an assumed
+direction. The measured result was not the first guess — see `docs/GENES.md`'s "What Milestone 4
+changed" section and `docs/DECISIONS.md` for the full story.
+
 ## Rendering (SPEC.md §7)
 
 `FishSimApp` owns an `OrthographicCamera` for world-space rendering (panned/zoomed by

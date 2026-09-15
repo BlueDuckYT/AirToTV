@@ -112,3 +112,52 @@ up holding a large fraction of the population, making separation queries against
 O(n) than O(1). Not fixed here (out of Milestone 3's scope), but worth remembering for Milestone
 10's dedicated performance pass: options include capping candidates considered per query, biasing
 newborn placement to spread out more, or a stricter density-dependent death/reproduction cost.
+
+## Milestone 4
+
+**bodyLength's benefit is a higher eating-rate ceiling, scaled the same way as its metabolic
+cost.** `eatRate` is now multiplied by `mass^0.75` (same exponent Kleiber's law already used for
+basal metabolism), so a cell's intake cap scales with body size instead of being flat. Chose the
+same exponent deliberately — it keeps the basal-cost-to-intake-ceiling *ratio* size-independent,
+so the real tradeoff comes from movement cost (linear in mass, not `mass^0.75`) and from
+reproduction thresholds being flat absolute energy amounts rather than mass-scaled. A flat
+`eatRate` (Milestone 2/3's version) would have made bodyLength pure cost with no offsetting
+benefit at all, guaranteeing selection would just drive it to the minimum — the exact problem
+this milestone exists to fix.
+
+**metabolismRate's benefit is a speed/acceleration multiplier relative to the registry
+default.** `FishPopulation` caches `speedMultiplier = metabolismRate / METABOLISM_RATE_DEFAULT`
+at spawn (alongside mass and metabolismRate, for the same reason: keep the per-tick hot loop from
+touching a `Genome` object). `FishSystem` multiplies `maxSpeed`/`maxAcceleration` by it. Directly
+implements SPEC.md §5.3's physiology table entry: "faster energy use, faster growth and movement."
+
+**`WorldSelectionTest` measures the actual selection direction instead of asserting an assumed
+one — and the result changed the test's design twice.** SPEC.md §12 requires *verifying* that
+selection changes gene averages, not just wiring up costs and benefits and hoping. First attempt:
+let a single founder population accumulate variance via ordinary mutation under a scarce
+environment and check whether the mean metabolismRate drifted down. It drifted down, but only
+~2-4%, far short of a confident signal, and took a long time to compile even that much variance.
+Second attempt: seed a 50/50 mix of a low- and high-metabolismRate genotype directly (cleaner
+signal, same idea SPEC.md §11 suggests for the speciation test — "synthetic populations with two
+clearly separated gene clusters") and measure which one the survivors are dominated by. Result:
+*high* metabolism won under the scarcity configuration tried — the speed benefit (reaching sparse
+food patches before competitors) outweighed the constant cost, the opposite of the assumption
+going in. Third attempt: same two-genotype approach but with `bodyLength`. Result: *large* bodies
+won decisively (mean drifted from 1.45, the 50/50 midpoint, to 2.47, near the 2.5 maximum) — again
+the opposite of "scarcity favors small," because (see docs/GENES.md) the eating-rate ceiling binds
+even under scarcity since food regrows far slower than either genotype can eat a cell once there.
+
+None of these reversals are bugs. They're the actual point of writing the test empirically rather
+than asserting a hand-derived prediction: SPEC.md §1 wants strategies to emerge from the energy
+economics, not from what seemed intuitive while writing the formulas. `WorldSelectionTest` now
+asserts the *measured* direction (large bodies win) with a large margin (>15% shift, actual ~70%),
+so it stays a meaningful regression check — if a future change to the cost/benefit balance flips
+this result again, that's a signal to re-verify and re-document, not to just flip the assertion
+back without checking why.
+
+**Selection tests are slow (tens of seconds up to ~2 minutes) and deliberately not the common
+case.** Reaching a
+population-wide equilibrium under real reproduction/death takes tens of thousands of ticks;
+that's inherent to testing an emergent property empirically rather than a unit-level formula. Kept
+to a single test (`WorldSelectionTest`) covering both the requirement and a concrete example,
+rather than one per gene, to keep `sim:test`'s normal runtime reasonable.
