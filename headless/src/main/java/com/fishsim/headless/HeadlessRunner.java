@@ -12,9 +12,10 @@ import java.nio.file.Files;
  *
  * <pre>./gradlew :headless:run --args="--config configs/default.json --seed 42 --ticks 500000 --out runs/run42"</pre>
  *
- * Milestone 1 has no fish, food, or ecology yet, so the only output is {@code summary.txt} with
- * timing and a determinism-check state hash. {@code stats.csv}, {@code species.json}, and
- * {@code events.log} (SPEC.md §8) arrive once there's actual population/ecology data to report.
+ * {@code summary.txt} covers timing, a determinism-check state hash, and the final
+ * population/energy snapshot. {@code stats.csv} (population/food/energy over time, not just at
+ * the end) and {@code species.json}/{@code events.log} (SPEC.md §8) still need genes and species
+ * to be meaningful and arrive with Milestone 3+.
  */
 public final class HeadlessRunner {
 
@@ -52,8 +53,13 @@ public final class HeadlessRunner {
         sb.append(String.format("speed:       %.0f ticks/sec%n", ticksPerSecond));
         sb.append(String.format("state hash:  %d%n", world.stateHash()));
         sb.append('\n');
-        sb.append("Note: population/species/food/energy stats (stats.csv, species.json,\n");
-        sb.append("events.log per SPEC.md section 8) arrive once ecology exists, starting milestone 2.\n");
+        sb.append(String.format("fish alive:      %d (spawned %d)%n", world.getFish().count(), config.fish.initialCount));
+        sb.append(String.format("fish energy:     %.1f%n", world.getFish().totalEnergy()));
+        sb.append(String.format("algae energy:    %.1f%n", world.getAlgae().totalEnergy()));
+        sb.append(String.format("system energy:   %.1f%n", world.totalSystemEnergy()));
+        sb.append('\n');
+        sb.append("Note: stats.csv (population/food/energy over time) and species.json/events.log\n");
+        sb.append("(SPEC.md section 8) arrive once there's genome/species data to report, Milestone 3+.\n");
         return sb.toString();
     }
 }

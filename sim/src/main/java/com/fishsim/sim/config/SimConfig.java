@@ -26,6 +26,9 @@ public final class SimConfig {
      */
     public int maxTicksPerFrame = 10;
 
+    public AlgaeConfig algae = new AlgaeConfig();
+    public FishConfig fish = new FishConfig();
+
     public void validate() {
         if (tickRate <= 0) {
             throw new IllegalArgumentException("tickRate must be positive, was " + tickRate);
@@ -37,5 +40,7 @@ public final class SimConfig {
         if (maxTicksPerFrame <= 0) {
             throw new IllegalArgumentException("maxTicksPerFrame must be positive, was " + maxTicksPerFrame);
         }
+        algae.validate();
+        fish.validate();
     }
 }

@@ -33,6 +33,8 @@ public class FishSimApp extends ApplicationAdapter {
 
     private OrthographicCamera hudCamera;
     private WorldRenderer worldRenderer;
+    private AlgaeRenderer algaeRenderer;
+    private FishRenderer fishRenderer;
     private SpriteBatch batch;
     private BitmapFont font;
 
@@ -53,6 +55,8 @@ public class FishSimApp extends ApplicationAdapter {
         Gdx.input.setInputProcessor(new AppInputProcessor(timeControl, cameraController));
 
         worldRenderer = new WorldRenderer();
+        algaeRenderer = new AlgaeRenderer();
+        fishRenderer = new FishRenderer();
         batch = new SpriteBatch();
         font = new BitmapFont();
     }
@@ -70,7 +74,9 @@ public class FishSimApp extends ApplicationAdapter {
         int ticksRunThisFrame = stepSimulation(delta);
 
         ScreenUtils.clear(0.05f, 0.08f, 0.12f, 1f);
+        algaeRenderer.render(worldCamera, world.getAlgae(), world.getConfig().algae.maxEnergyPerCell);
         worldRenderer.render(worldCamera, world.getConfig());
+        fishRenderer.render(worldCamera, world.getFish(), world.getConfig().fish.startingEnergy);
         drawHud(ticksRunThisFrame);
     }
 
@@ -108,8 +114,9 @@ public class FishSimApp extends ApplicationAdapter {
         hudCamera.update();
         batch.setProjectionMatrix(hudCamera.combined);
         batch.begin();
-        String status = String.format("tick %d   mode %s   ticks/frame %d   fps %d",
-            world.getTick(), timeControl.mode(), ticksRunThisFrame, Gdx.graphics.getFramesPerSecond());
+        String status = String.format("tick %d   mode %s   ticks/frame %d   fps %d   fish %d   system energy %.0f",
+            world.getTick(), timeControl.mode(), ticksRunThisFrame, Gdx.graphics.getFramesPerSecond(),
+            world.getFish().count(), world.totalSystemEnergy());
         font.draw(batch, status, 10, Gdx.graphics.getHeight() - 10);
         font.draw(batch, "Space=pause  .=step  1/2/3/4=1x/2x/5x/10x  M=max  WASD/arrows=pan  scroll=zoom",
             10, 26);
@@ -119,6 +126,8 @@ public class FishSimApp extends ApplicationAdapter {
     @Override
     public void dispose() {
         worldRenderer.dispose();
+        algaeRenderer.dispose();
+        fishRenderer.dispose();
         batch.dispose();
         font.dispose();
     }

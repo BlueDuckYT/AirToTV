@@ -45,10 +45,10 @@ randomness in `sim`. `World` owns one `Rng`; subsystems that need their own inde
 (a fish, a region) should call `Rng.split()` rather than sharing the parent stream, so that
 adding/removing draws in one subsystem doesn't perturb another's sequence.
 
-`World.stateHash()` folds the tick count and an RNG draw together every tick (SplitMix64 mixer).
-It's currently a placeholder with no gameplay meaning — its only job is to give the determinism
-test (`WorldDeterminismTest`) something concrete to compare. Once real per-tick systems exist
-(movement, energy, ...), they should fold their own state into it too.
+`World.stateHash()` folds the tick count, an RNG draw, fish count/energy, and algae energy
+together every tick (SplitMix64 mixer). Its job is to give the determinism test
+(`WorldDeterminismTest`) something concrete to compare; as more per-tick systems exist, they
+should fold their own state into it too.
 
 ## Config (SPEC.md §3.4)
 
@@ -60,9 +60,43 @@ Java field initializers, so a config file only needs to specify what it override
 (`ConfigLocator`), since the working directory at dev-time varies by how the app is launched.
 `headless` takes an explicit `--config` path instead (SPEC.md §8), matching the CLI examples.
 
+## Ecology and fish (SPEC.md §4.1–§4.4, §4.6 stage 1)
+
+- `com.fishsim.sim.ecology.AlgaeGrid`: a uniform grid storing energy directly per cell (not a
+  separate "density" converted at eating time). Grows logistically toward a per-cell cap each
+  tick, then optionally diffuses to neighbors via an exact energy-conserving edge-flux exchange
+  (visits every grid edge once; see the class doc for why a naive neighbor-average blur doesn't
+  conserve exactly on an irregular boundary). `World.step()` calls `AlgaeGrid.step()` before the
+  fish system runs, so fish eat from already-grown cells.
+- `com.fishsim.sim.fish.FishPopulation`: struct-of-arrays fish storage (SPEC.md §2's preferred
+  data-oriented/pooled-entity style). Fish are identified purely by array index; `remove()` is
+  swap-remove, so an index is only stable within one tick.
+- `com.fishsim.sim.fish.FishSystem`: per-tick behavior — gene-weighted steering will arrive with
+  Milestone 3's genome; for now every fish uses the same `FishConfig` weights. Combines three
+  steering forces (wander via a persistent random-walked heading, seek the richest nearby algae
+  cell, soft fish-fish separation via the spatial hash), integrates drag-based physics, clamps to
+  world bounds, then handles eating, basal metabolism (`mass^0.75`, Kleiber's law), movement cost
+  (`speed² * mass`), aging, and death. Iterates fish **backward** so a mid-loop swap-remove is
+  safe (the fish swapped into the current slot is always one already visited this tick).
+- `com.fishsim.sim.spatial.SpatialHash` + `IntList`: a uniform-grid neighbor index (SPEC.md
+  §4.4), rebuilt from scratch every tick but allocation-free to rebuild (bucket arrays are
+  cleared and reused, not reallocated). Used today for fish-fish separation queries; food lookups
+  don't need it since `AlgaeGrid` is already a grid. `queryRadius` filters to exact circular
+  distance using caller-supplied position arrays, so results match a brute-force check exactly
+  (`SpatialHashTest`).
+
+Death currently destroys the dying fish's stored energy rather than returning it to the
+environment — there's no corpse/detritus system yet (SPEC.md §4.2, arriving with predation in
+Milestone 6). This is why `World.totalSystemEnergy()` can drop sharply when fish die off; it
+never *increases* without algae growth, which is the invariant `WorldEnergyConservationTest`
+actually checks (SPEC.md §11).
+
 ## Rendering (SPEC.md §7)
 
-Milestone 1 only draws the world bounds and a reference grid (`WorldRenderer`) — there's no
-fish, food, or biome data yet. `FishSimApp` owns an `OrthographicCamera` for world-space
-rendering (panned/zoomed by `CameraController`) and a separate screen-space `hudCamera` for the
-tick/mode/fps readout, so the HUD doesn't pan or zoom with the world.
+`FishSimApp` owns an `OrthographicCamera` for world-space rendering (panned/zoomed by
+`CameraController`) and a separate screen-space `hudCamera` for the tick/mode/fps/population
+readout, so the HUD doesn't pan or zoom with the world. Draw order: `AlgaeRenderer` (cells tinted
+by energy, barren-to-lush) underneath, `WorldRenderer` (bounds outline) and `FishRenderer`
+(fish as small triangles pointing along velocity, tinted red-to-blue by energy) on top. These are
+placeholder shapes — SPEC.md §7.1's procedural fish-from-genes rendering arrives once there's a
+genome to draw from, in Milestone 3+.

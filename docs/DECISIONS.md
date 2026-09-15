@@ -26,3 +26,41 @@ default; renamed for readability once real modules existed.
 time into a tick count) with no LibGDX dependency, so it can be unit tested directly and reused
 by any future driver (headless real-time throttling, a test harness) without pulling in
 rendering code.
+
+## Milestone 2
+
+**Algae grid stores energy directly, not a separate "density" unit.** SPEC.md §4.2 describes
+algae growing/spreading as "density," but since the only thing that ever happens to a cell's
+value is growth, diffusion, and being eaten for energy, adding a separate `energyPerDensityUnit`
+conversion constant would just be an extra number to keep in sync for no behavioral difference.
+If a future milestone needs "density" as a distinct concept (e.g. visually thicker algae vs. how
+nutritious it is), it can be added then.
+
+**Diffusion is an exact per-edge energy flux, not a neighbor-average blur.** A "move toward the
+average of my neighbors" diffusion (the more obvious first implementation) does not conserve
+total energy exactly on a finite grid — cells near the boundary have fewer neighbors, so their
+share of the exchange is asymmetric, and the discrepancy compounds over many ticks. Visiting each
+grid edge exactly once and moving `spreadRate * (neighbor - self)` across it is conservative by
+construction (whatever leaves one side of an edge enters the other), regardless of grid shape.
+This matters here specifically because `WorldEnergyConservationTest` (SPEC.md §11) needs a mode
+where total energy is provably non-increasing.
+
+**A fish's stored energy is destroyed on death, not returned to the algae grid.** SPEC.md §4.2
+describes corpses/detritus decaying back into nutrients, but that's explicitly a Milestone 6
+(Predation) feature. Until then, death is a one-way energy sink. This is still consistent with
+"no energy created from nothing" (SPEC.md §11) — the conservation test only requires total energy
+to never *increase* without growth, which holds; it just means long runs without reproduction
+(Milestone 3) will show system energy trending down as the initial cohort ages out. See
+`docs/ARCHITECTURE.md`.
+
+**Fish energy is currently unbounded.** With no reproduction yet to spend surplus energy on, a
+well-fed fish just accumulates it indefinitely (bounded in practice only by how fast algae
+regrows and how many fish are competing for it). Milestone 3's reproduction energy threshold
+gives it somewhere to go; no cap was added in the meantime since it would be an arbitrary number
+solving a problem the next milestone solves properly.
+
+**Spatial hash is used for fish-fish neighbor queries, not food lookups.** SPEC.md §4.4 requires
+spatial partitioning for "sensing, predation, mating, and schooling queries," and separation
+(a form of schooling) is the one fish-fish query that exists this milestone. Food doesn't need
+it: `AlgaeGrid` is already a grid, so a fish looks up its own or a nearby cell directly instead of
+inserting food into a second, redundant spatial index.
