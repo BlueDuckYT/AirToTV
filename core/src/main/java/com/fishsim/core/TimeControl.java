@@ -21,7 +21,9 @@ final class TimeControl {
         }
     }
 
-    private Mode mode = Mode.PAUSED;
+    // Starts running rather than paused: a static first frame reads as "broken", not "waiting
+    // for input" (see docs/DECISIONS.md). Space still pauses immediately if that's not wanted.
+    private Mode mode = Mode.X1;
     private boolean stepRequested = false;
 
     Mode mode() {

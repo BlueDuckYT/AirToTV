@@ -146,6 +146,18 @@ public final class FishPopulation {
         return sum;
     }
 
+    /** Mean fish speed (world units/sim-second); 0 for an empty population. A tuning diagnostic. */
+    public double averageSpeed() {
+        if (count == 0) {
+            return 0;
+        }
+        double sum = 0;
+        for (int i = 0; i < count; i++) {
+            sum += Math.hypot(vx[i], vy[i]);
+        }
+        return sum / count;
+    }
+
     /**
      * Raw backing arrays for spatial-hash queries (indices [0, count) are valid; entries beyond
      * that belong to dead slots or unused capacity). Callers must not mutate these directly.

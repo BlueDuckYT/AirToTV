@@ -54,6 +54,8 @@ public final class HeadlessRunner {
         sb.append(String.format("state hash:  %d%n", world.stateHash()));
         sb.append('\n');
         sb.append(String.format("fish alive:      %d (spawned %d)%n", world.getFish().count(), config.fish.initialCount));
+        sb.append(String.format("fish avg speed:  %.1f world units/sim-second (cap %.1f)%n",
+            world.getFish().averageSpeed(), config.fish.maxSpeed));
         sb.append(String.format("fish energy:     %.1f%n", world.getFish().totalEnergy()));
         sb.append(String.format("algae energy:    %.1f%n", world.getAlgae().totalEnergy()));
         sb.append(String.format("system energy:   %.1f%n", world.totalSystemEnergy()));

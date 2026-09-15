@@ -33,21 +33,21 @@ per-fish constants (`bodyMass`, the steering weights, etc.) with genome-derived 
 | `fish.bodyMass` | double | `1.0` | Uniform body mass until a body-length gene exists. |
 | `fish.startingEnergy` | double | `5.0` | Energy each spawned fish starts with. |
 | `fish.maxAgeTicks` | long | `30000` | Ticks a fish can live before dying of old age (1000 sim-seconds at the default tick rate). |
-| `fish.maxSpeed` | double | `40.0` | Speed cap, world units/sim-second. |
-| `fish.maxAcceleration` | double | `60.0` | Cap on combined steering acceleration, world units/sim-second². |
-| `fish.dragRetentionPerTick` | double | `0.95` | Fraction of velocity kept each tick after drag; `1` = no drag, `0` = stops instantly. |
+| `fish.maxSpeed` | double | `60.0` | Speed cap, world units/sim-second. |
+| `fish.maxAcceleration` | double | `90.0` | Cap on combined steering acceleration, world units/sim-second². |
+| `fish.dragRetentionPerTick` | double | `0.96` | Fraction of velocity kept each tick after drag; `1` = no drag, `0` = stops instantly. |
 | `fish.metabolismRate` | double | `0.01` | Basal metabolism per tick = `metabolismRate * mass^0.75` (Kleiber's law). |
-| `fish.movementCostCoefficient` | double | `0.0005` | Movement cost per tick = `movementCostCoefficient * speed^2 * mass`. |
+| `fish.movementCostCoefficient` | double | `0.00008` | Movement cost per tick = `movementCostCoefficient * speed^2 * mass`. |
 | `fish.senseRadius` | double | `60.0` | How far (world units) a fish scans the algae grid for the richest nearby cell. |
 | `fish.eatThreshold` | double | `1.0` | Minimum cell energy considered worth seeking out or eating. |
 | `fish.eatRate` | double | `1.0` | Max energy a fish can strip from its current cell per tick. |
 | `fish.digestionEfficiency` | double | `0.7` | Fraction of eaten energy actually retained; the rest is digestion loss (not created energy). |
 | `fish.separationRadius` | double | `15.0` | Personal-space radius for the soft fish-fish separation steering force. |
 | `fish.spatialCellSize` | double | `60.0` | Spatial hash cell size for fish neighbor queries (SPEC.md §4.4); should cover the largest interaction radius in use. |
-| `fish.wanderWeight` | double | `20.0` | Steering weight for the wander behavior. |
-| `fish.wanderJitter` | double | `0.6` | Std. dev. (radians) of the per-tick random walk applied to each fish's wander heading. |
-| `fish.seekFoodWeight` | double | `40.0` | Steering weight for heading toward nearby food. |
-| `fish.separationWeight` | double | `80.0` | Steering weight for the fish-fish separation force. |
+| `fish.wanderWeight` | double | `30.0` | Steering weight for the wander behavior. |
+| `fish.wanderJitter` | double | `0.15` | Std. dev. (radians) of the per-tick random walk applied to each fish's wander heading. Kept small relative to the drag relaxation time — see `docs/DECISIONS.md`. |
+| `fish.seekFoodWeight` | double | `50.0` | Steering weight for heading toward nearby food. |
+| `fish.separationWeight` | double | `100.0` | Steering weight for the fish-fish separation force. |
 
 ## Example
 

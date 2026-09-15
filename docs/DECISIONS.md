@@ -64,3 +64,18 @@ spatial partitioning for "sensing, predation, mating, and schooling queries," an
 (a form of schooling) is the one fish-fish query that exists this milestone. Food doesn't need
 it: `AlgaeGrid` is already a grid, so a fish looks up its own or a nearby cell directly instead of
 inserting food into a second, redundant spatial index.
+
+**Default fish movement was retuned after visual feedback ("fish move very slowly").** The
+initial `FishConfig` defaults were a reasonable-looking first guess but were wrong in a
+non-obvious way: `wanderJitter` (how fast a fish's wander heading re-randomizes) was large enough
+that the heading decorrelated in essentially one tick, while `dragRetentionPerTick` gives
+velocity a many-tick relaxation time. A rapidly-rotating force can't build up speed in a
+damped system the way a steady one can — measured average speed (headless `fish avg speed`
+stat) was ~9 world units/sim-second against a ~60-unit cap, i.e. crossing a 1000-unit world took
+well over a minute at 1x. Dropping `wanderJitter` from `0.6` to `0.15` (so headings stay coherent
+for several ticks, comparable to the drag relaxation time) roughly doubled measured average speed
+to ~20 with the same force budget, on top of raising `maxSpeed`/`maxAcceleration` and lowering
+`movementCostCoefficient` so the higher speeds stay energetically sustainable. Lesson for tuning
+any future steering behavior: check a force's *decorrelation* time against the physics system's
+*relaxation* time, not just its magnitude — verified via the headless `fish avg speed` stat
+(`FishPopulation.averageSpeed()`) rather than eyeballing the renderer.

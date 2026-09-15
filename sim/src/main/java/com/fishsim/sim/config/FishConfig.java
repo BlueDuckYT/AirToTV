@@ -17,17 +17,17 @@ public final class FishConfig {
     /** Ticks a fish can live before dying of old age. */
     public long maxAgeTicks = 30_000;
 
-    public double maxSpeed = 40.0;
-    public double maxAcceleration = 60.0;
+    public double maxSpeed = 60.0;
+    public double maxAcceleration = 90.0;
 
     /** Fraction of velocity kept each tick after drag; 1 = no drag, 0 = stops instantly. */
-    public double dragRetentionPerTick = 0.95;
+    public double dragRetentionPerTick = 0.96;
 
     /** Basal metabolism per tick = metabolismRate * mass^0.75 (Kleiber's law, SPEC.md §4.1). */
     public double metabolismRate = 0.01;
 
     /** Movement cost per tick = movementCostCoefficient * speed^2 * mass (SPEC.md §4.1). */
-    public double movementCostCoefficient = 0.0005;
+    public double movementCostCoefficient = 0.00008;
 
     /** How far (world units) a fish scans the algae grid for the richest nearby cell. */
     public double senseRadius = 60.0;
@@ -47,11 +47,16 @@ public final class FishConfig {
     /** Spatial hash cell size for neighbor queries; should cover the largest interaction radius. */
     public double spatialCellSize = 60.0;
 
-    public double wanderWeight = 20.0;
-    /** Std. dev. (radians) of the per-tick random walk applied to each fish's wander heading. */
-    public double wanderJitter = 0.6;
-    public double seekFoodWeight = 40.0;
-    public double separationWeight = 80.0;
+    public double wanderWeight = 30.0;
+    /**
+     * Std. dev. (radians) of the per-tick random walk applied to each fish's wander heading.
+     * Kept small: velocity only builds up over several ticks (see dragRetentionPerTick), so a
+     * heading that re-randomizes every tick (a large value here) fights its own drag and nets
+     * out to slow, jittery motion instead of a coherent swimming direction.
+     */
+    public double wanderJitter = 0.15;
+    public double seekFoodWeight = 50.0;
+    public double separationWeight = 100.0;
 
     public void validate() {
         requireNonNegative("fish.initialCount", initialCount);
