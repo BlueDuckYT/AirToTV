@@ -1,12 +1,21 @@
 package com.fishsim.sim.world;
 
+import com.fishsim.sim.config.BiomeSpec;
 import com.fishsim.sim.config.SimConfig;
 import com.fishsim.sim.ecology.AlgaeGrid;
+import com.fishsim.sim.environment.BarrierSet;
+import com.fishsim.sim.environment.Biome;
+import com.fishsim.sim.environment.BiomeMap;
+import com.fishsim.sim.environment.Environment;
 import com.fishsim.sim.fish.FishPopulation;
 import com.fishsim.sim.fish.FishSystem;
 import com.fishsim.sim.genetics.GeneRegistry;
 import com.fishsim.sim.genetics.Genome;
 import com.fishsim.sim.rng.Rng;
+
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * The simulation root. Pure Java, zero LibGDX dependency (SPEC.md §3.1) — this must be
@@ -21,6 +30,7 @@ public final class World {
     private final SimConfig config;
     private final Rng rng;
     private final AlgaeGrid algae;
+    private final Environment environment;
     private final FishPopulation fish;
     private final FishSystem fishSystem;
     private long tick = 0;
@@ -35,25 +45,47 @@ public final class World {
         this.config = config;
         this.rng = new Rng(seed);
         this.algae = new AlgaeGrid(config.worldWidth, config.worldHeight, config.algae);
+        this.environment = buildEnvironment(config);
         this.fish = new FishPopulation(Math.max(64, config.fish.initialCount));
         this.fishSystem = new FishSystem(config.worldWidth, config.worldHeight, config.fish);
         this.stateHash = seed;
 
-        for (int i = 0; i < config.fish.initialCount; i++) {
+        int spawned = 0;
+        int attempts = 0;
+        // Skip spots inside a barrier; a handful of retries is plenty unless barriers cover
+        // most of the world, which would be a pathological config anyway.
+        while (spawned < config.fish.initialCount && attempts < config.fish.initialCount * 20) {
+            attempts++;
             double x = rng.nextDouble(0, config.worldWidth);
             double y = rng.nextDouble(0, config.worldHeight);
+            if (environment.blocksMovement(x, y)) {
+                continue;
+            }
             // Founders start at the registry defaults (not mutated); variation enters the
             // population from generation 1 onward via reproduction (SPEC.md §4.7).
             fish.spawn(x, y, config.fish.startingEnergy, Genome.defaults(GeneRegistry.STANDARD));
+            spawned++;
         }
+    }
+
+    private static Environment buildEnvironment(SimConfig config) {
+        List<Biome> biomes = new ArrayList<>();
+        for (BiomeSpec spec : config.environment.biomes) {
+            biomes.add(new Biome(spec));
+        }
+        BiomeMap biomeMap = (config.environment.mapImage == null || config.environment.mapImage.isEmpty())
+            ? BiomeMap.uniform(biomes.get(0), config.worldWidth, config.worldHeight)
+            : BiomeMap.loadFromImage(Path.of(config.environment.mapImage), biomes, config.worldWidth, config.worldHeight);
+        BarrierSet barriers = new BarrierSet(config.environment.barriers);
+        return new Environment(biomeMap, barriers, config.environment);
     }
 
     /** Advances the simulation by exactly one fixed tick. */
     public void step() {
         tick++;
 
-        algae.step(config.algae);
-        fishSystem.step(fish, algae, config.fish, config.genetics, rng, 1.0 / config.tickRate);
+        algae.step(config.algae, environment);
+        fishSystem.step(fish, algae, environment, config.fish, config.genetics, rng, 1.0 / config.tickRate);
 
         long draw = rng.nextLong();
         stateHash = mix(stateHash ^ draw, tick);
@@ -87,6 +119,10 @@ public final class World {
 
     public FishPopulation getFish() {
         return fish;
+    }
+
+    public Environment getEnvironment() {
+        return environment;
     }
 
     /** Total energy currently held by fish plus algae — a debug conservation check (SPEC.md §4.1). */

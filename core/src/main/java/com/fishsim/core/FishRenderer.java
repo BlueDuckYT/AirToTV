@@ -61,43 +61,9 @@ final class FishRenderer {
         float healthiness = (float) clamp01(energyFraction);
         // Starving fish fade toward grey rather than changing hue, so color stays a genome
         // signal and energy stays a separate, readable brightness/saturation signal.
-        hsvToRgb(hue * 360f, 0.25f + 0.65f * healthiness, 0.35f + 0.65f * healthiness, scratch);
+        HsvColor.toRgb(hue * 360f, 0.25f + 0.65f * healthiness, 0.35f + 0.65f * healthiness, scratch);
         shapes.setColor(scratch);
         shapes.triangle(noseX, noseY, tailLeftX, tailLeftY, tailRightX, tailRightY);
-    }
-
-    private static void hsvToRgb(float hueDegrees, float saturation, float value, Color out) {
-        float c = value * saturation;
-        float h = (hueDegrees % 360f) / 60f;
-        float xComponent = c * (1 - Math.abs(h % 2 - 1));
-        float r, g, b;
-        if (h < 1) {
-            r = c;
-            g = xComponent;
-            b = 0;
-        } else if (h < 2) {
-            r = xComponent;
-            g = c;
-            b = 0;
-        } else if (h < 3) {
-            r = 0;
-            g = c;
-            b = xComponent;
-        } else if (h < 4) {
-            r = 0;
-            g = xComponent;
-            b = c;
-        } else if (h < 5) {
-            r = xComponent;
-            g = 0;
-            b = c;
-        } else {
-            r = c;
-            g = 0;
-            b = xComponent;
-        }
-        float m = value - c;
-        out.set(r + m, g + m, b + m, 1f);
     }
 
     private static double clamp01(double v) {

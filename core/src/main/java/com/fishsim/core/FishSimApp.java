@@ -33,6 +33,7 @@ public class FishSimApp extends ApplicationAdapter {
 
     private OrthographicCamera hudCamera;
     private WorldRenderer worldRenderer;
+    private EnvironmentRenderer environmentRenderer;
     private AlgaeRenderer algaeRenderer;
     private FishRenderer fishRenderer;
     private SpriteBatch batch;
@@ -41,6 +42,7 @@ public class FishSimApp extends ApplicationAdapter {
     @Override
     public void create() {
         SimConfig config = ConfigLoader.load(ConfigLocator.find("default.json"));
+        resolveMapImagePath(config);
         world = new World(config, config.seed);
         accumulator = new FixedTimestepAccumulator(config.tickRate, config.maxTicksPerFrame);
         timeControl = new TimeControl();
@@ -55,10 +57,28 @@ public class FishSimApp extends ApplicationAdapter {
         Gdx.input.setInputProcessor(new AppInputProcessor(timeControl, cameraController));
 
         worldRenderer = new WorldRenderer();
+        environmentRenderer = new EnvironmentRenderer();
         algaeRenderer = new AlgaeRenderer();
         fishRenderer = new FishRenderer();
         batch = new SpriteBatch();
         font = new BitmapFont();
+    }
+
+    /**
+     * {@code environment.mapImage} in the JSON is repo-root-relative (e.g.
+     * {@code configs/maps/default.png}), same as the main config file. But unlike the config
+     * file's own path, {@code World} opens it directly with no cwd-search of its own (SPEC.md
+     * §3.1: {@code sim} stays unaware of any of this) — and this app's working directory is
+     * {@code assets/}, not the repo root (see {@code lwjgl3/build.gradle}'s {@code run.workingDir},
+     * set for LibGDX's own internal-asset loading), so the relative path as written wouldn't
+     * open correctly here even though it does for headless. Rewriting it to an absolute path
+     * before constructing {@link World} fixes both.
+     */
+    private static void resolveMapImagePath(SimConfig config) {
+        String mapImage = config.environment.mapImage;
+        if (mapImage != null && !mapImage.isEmpty()) {
+            config.environment.mapImage = ConfigLocator.findProjectRoot().resolve(mapImage).toString();
+        }
     }
 
     @Override
@@ -74,6 +94,7 @@ public class FishSimApp extends ApplicationAdapter {
         int ticksRunThisFrame = stepSimulation(delta);
 
         ScreenUtils.clear(0.05f, 0.08f, 0.12f, 1f);
+        environmentRenderer.render(worldCamera, world.getEnvironment(), world.getConfig().worldWidth, world.getConfig().worldHeight);
         algaeRenderer.render(worldCamera, world.getAlgae(), world.getConfig().algae.maxEnergyPerCell);
         worldRenderer.render(worldCamera, world.getConfig());
         fishRenderer.render(worldCamera, world.getFish(), world.getConfig().fish.startingEnergy);
@@ -126,6 +147,7 @@ public class FishSimApp extends ApplicationAdapter {
     @Override
     public void dispose() {
         worldRenderer.dispose();
+        environmentRenderer.dispose();
         algaeRenderer.dispose();
         fishRenderer.dispose();
         batch.dispose();

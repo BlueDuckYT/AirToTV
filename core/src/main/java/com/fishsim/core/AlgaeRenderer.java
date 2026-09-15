@@ -1,15 +1,21 @@
 package com.fishsim.core;
 
+import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.graphics.Color;
+import com.badlogic.gdx.graphics.GL20;
 import com.badlogic.gdx.graphics.OrthographicCamera;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
 import com.fishsim.sim.ecology.AlgaeGrid;
 
-/** Draws each algae cell tinted by how much food energy it holds (SPEC.md §7.3 food density overlay, early). */
+/**
+ * Draws each algae cell tinted by how much food energy it holds (SPEC.md §7.3 food density
+ * overlay, early). Alpha-blended (barren = fully transparent, lush = mostly opaque green) so the
+ * biome background ({@link EnvironmentRenderer}, drawn first) still shows through underneath.
+ */
 final class AlgaeRenderer {
 
-    private static final Color BARREN = new Color(0.05f, 0.08f, 0.12f, 1f);
-    private static final Color LUSH = new Color(0.13f, 0.5f, 0.22f, 1f);
+    private static final Color BARREN = new Color(0.13f, 0.5f, 0.22f, 0f);
+    private static final Color LUSH = new Color(0.13f, 0.5f, 0.22f, 0.85f);
 
     private final ShapeRenderer shapes = new ShapeRenderer();
     private final Color scratch = new Color();
@@ -17,6 +23,8 @@ final class AlgaeRenderer {
     void render(OrthographicCamera camera, AlgaeGrid algae, double maxEnergyPerCell) {
         float cellSize = (float) algae.cellSize();
 
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
         shapes.setProjectionMatrix(camera.combined);
         shapes.begin(ShapeRenderer.ShapeType.Filled);
         for (int cy = 0; cy < algae.gridHeight(); cy++) {
@@ -28,6 +36,7 @@ final class AlgaeRenderer {
             }
         }
         shapes.end();
+        Gdx.gl.glDisable(GL20.GL_BLEND);
     }
 
     private static double clamp01(double v) {

@@ -161,3 +161,52 @@ population-wide equilibrium under real reproduction/death takes tens of thousand
 that's inherent to testing an emergent property empirically rather than a unit-level formula. Kept
 to a single test (`WorldSelectionTest`) covering both the requirement and a concrete example,
 rather than one per gene, to keep `sim:test`'s normal runtime reasonable.
+
+## Milestone 5
+
+**PNG map format via `javax.imageio`, not LibGDX.** SPEC.md §4.9 suggests "a PNG where colors map
+to biomes" as the map format. `sim` can't depend on LibGDX (SPEC.md §3.1), but `javax.imageio` is
+part of the JDK's `java.desktop` module (already pulled in by the jlink config for the packaged
+app), so it's legal here and needs no extra dependency. The image's own pixel dimensions become
+the biome grid's resolution — deliberately decoupled from the algae grid's cell size, since a
+hand-painted region map is naturally much coarser than a food-density grid.
+
+**`EnvironmentConfig` defaults to one uniform biome and no map image, not the real painted map.**
+The obvious default would point `mapImage` at `configs/maps/default.png` the way `configs/
+default.json` actually does. But `SimConfig`/`World` are constructed bare (`new SimConfig()`) in
+essentially every existing unit test, with no filesystem access expected — matching every other
+config default (`AlgaeConfig`, `FishConfig`, ...). Requiring an image load by default would have
+broken every one of those tests and made `sim`'s tests filesystem- and cwd-dependent, which is
+exactly what `docs/ARCHITECTURE.md`'s determinism section says to avoid. `BiomeMap.uniform()`
+exists specifically so "no environment configured" has a real, correct, zero-I/O code path rather
+than a special case.
+
+**Found and fixed a real bug: the desktop app crashed on `environment.mapImage`, headless didn't.**
+`configs/default.json`'s `environment.mapImage` is a repo-root-relative path
+(`configs/maps/default.png`), same convention as the main config file. Headless resolves that
+correctly because its `run` task's working directory is set to the repo root (Milestone 1). The
+desktop app crashed with `IIOException: Can't read input file!` on launch, because `lwjgl3`'s
+`run` task's working directory is `assets/` (set for LibGDX's own internal-asset loading, not
+something Milestone 5 could change) — `configs/maps/default.png` relative to `assets/` doesn't
+exist. `World`/`BiomeMap` correctly have no cwd-search logic of their own (SPEC.md §3.1: `sim`
+must not grow launcher-specific assumptions), so the fix is in `core`: `ConfigLocator` gained
+`findProjectRoot()` (refactored out of its existing `find()`), and `FishSimApp.create()` now
+rewrites `config.environment.mapImage` to an absolute path (resolved against the project root)
+before constructing `World`. Caught by actually launching the desktop app and looking, not by the
+test suite or a headless run — a reminder that "headless works" and "desktop works" are genuinely
+different claims when the two launchers have different working directories.
+
+**Barriers resolve collision with a full revert, not sliding.** A fish whose computed move would
+enter an active barrier just doesn't move at all that tick (position and velocity reset to their
+pre-move values), rather than sliding along the wall. Correct as long as a barrier is at least as
+thick as one tick's worth of `maxSpeed * dt` movement — true for any reasonably-sized rock wall —
+and much simpler than proper AABB slide resolution. If barriers ever need to be thin (a coral
+frond, a thin mesh net) this will need revisiting.
+
+**Temperature and current both act at the "obvious" location: `FishSystem.stepOneFish`, right
+alongside the other steering forces and energy costs already there.** No new system or pass was
+introduced — `current` is just another contribution to `ax`/`ay` before the acceleration clamp,
+and the temperature penalty is computed and charged in the same block as basal metabolism and
+movement cost. Keeps the "what does a fish's tick actually cost/do" logic in one place rather than
+spreading environment effects across a separate `EnvironmentSystem`, which felt like premature
+structure for two effects.

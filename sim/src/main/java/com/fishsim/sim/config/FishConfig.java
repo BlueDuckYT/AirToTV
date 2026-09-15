@@ -53,6 +53,12 @@ public final class FishConfig {
     /** Spatial hash cell size for neighbor queries; should cover the largest interaction radius. */
     public double spatialCellSize = 60.0;
 
+    /** Energy/tick per (temperature unit beyond tolerance)^2 — see optimalTemperature/temperatureTolerance genes. */
+    public double temperaturePenaltyCoefficient = 0.002;
+
+    /** Energy/tick per unit of temperatureTolerance — the gene's constant cost (SPEC.md §5.3: "lower peak efficiency"). */
+    public double temperatureToleranceCostCoefficient = 0.0005;
+
     public double wanderWeight = 30.0;
     /**
      * Std. dev. (radians) of the per-tick random walk applied to each fish's wander heading.
@@ -80,6 +86,8 @@ public final class FishConfig {
         requireRange01("fish.digestionEfficiency", digestionEfficiency);
         requirePositive("fish.separationRadius", separationRadius);
         requirePositive("fish.spatialCellSize", spatialCellSize);
+        requireNonNegative("fish.temperaturePenaltyCoefficient", temperaturePenaltyCoefficient);
+        requireNonNegative("fish.temperatureToleranceCostCoefficient", temperatureToleranceCostCoefficient);
         requireNonNegative("fish.wanderWeight", wanderWeight);
         requireNonNegative("fish.wanderJitter", wanderJitter);
         requireNonNegative("fish.seekFoodWeight", seekFoodWeight);

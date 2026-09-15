@@ -59,6 +59,11 @@ Java field initializers, so a config file only needs to specify what it override
 `core` locates `configs/default.json` by searching upward from the working directory
 (`ConfigLocator`), since the working directory at dev-time varies by how the app is launched.
 `headless` takes an explicit `--config` path instead (SPEC.md §8), matching the CLI examples.
+`ConfigLocator.findProjectRoot()` also resolves other repo-root-relative paths a loaded config
+references (currently just `environment.mapImage`, Milestone 5) — `sim` opens whatever path it's
+given with no cwd-search of its own, so translating a relative path into one that actually opens
+is each launcher's job; `core`'s is non-trivial since its working directory is `assets/` (for
+LibGDX's own internal-asset loading), not the repo root.
 
 ## Ecology and fish (SPEC.md §4.1–§4.4, §4.6 stage 1)
 
@@ -128,13 +133,42 @@ reproduction/death run under scarcity ends up dominated by, rather than assertin
 direction. The measured result was not the first guess — see `docs/GENES.md`'s "What Milestone 4
 changed" section and `docs/DECISIONS.md` for the full story.
 
+## Environment (SPEC.md §4.9, Milestone 5)
+
+- `com.fishsim.sim.environment.Biome`: resolved runtime form of a `BiomeSpec` (temperature,
+  light, `foodGrowthMultiplier`, current vector, background hue).
+- `BiomeMap`: a grid of `Biome`s loaded from a PNG (`javax.imageio` — part of the JDK's
+  `java.desktop` module, not LibGDX, so still legal in `sim`) whose pixel colors are matched
+  (nearest, for anti-aliased edges) against each biome's `mapColor`. The image's own pixel
+  dimensions become the biome grid's resolution, independent of the algae grid's cell size.
+  `BiomeMap.uniform()` skips image I/O entirely for tests and for a config with no `mapImage` set
+  (see `EnvironmentConfig`'s doc — this is what keeps `new SimConfig()` filesystem-free, so every
+  pre-Milestone-5 unit test still works unmodified).
+- `Barrier`/`BarrierSet`: rectangular no-entry zones, toggleable at runtime (`setActive`) to
+  script a vicariance event. A wall "with a gap" is just two barriers with space between them.
+- `Environment`: the facade `FishSystem`/`AlgaeGrid`/rendering actually query — combines the
+  biome map, barriers, and a depth gradient (`y=0` shallow/surface, increasing `y` is deeper):
+  temperature drops linearly with depth, light attenuates exponentially (Beer-Lambert-like).
+
+How this reaches fish: `FishSystem` adds the biome's current vector as a steering force, reverts
+a move entirely if it would enter an active barrier (simple and correct as long as a barrier is
+at least as thick as one tick's worth of max movement), and charges an energy penalty scaled by
+how far the local temperature is from the fish's own `optimalTemperature` gene beyond its
+`temperatureTolerance` gene (plus a small constant tax on tolerance width itself — otherwise wide
+tolerance would be a free upgrade). `AlgaeGrid.step(config, environment)` scales each cell's
+growth by its biome's `foodGrowthMultiplier`. See `docs/GENES.md` for the two new genes and
+`docs/DECISIONS.md` for why `EnvironmentConfig` defaults to a single uniform biome with no image.
+
 ## Rendering (SPEC.md §7)
 
 `FishSimApp` owns an `OrthographicCamera` for world-space rendering (panned/zoomed by
 `CameraController`) and a separate screen-space `hudCamera` for the tick/mode/fps/population
-readout, so the HUD doesn't pan or zoom with the world. Draw order: `AlgaeRenderer` (cells tinted
-by energy, barren-to-lush) underneath, `WorldRenderer` (bounds outline) and `FishRenderer` on top.
+readout, so the HUD doesn't pan or zoom with the world. Draw order: `EnvironmentRenderer` (biome
+background tint + active barriers as solid rock) underneath, `AlgaeRenderer` (cells tinted by
+energy, alpha-blended so the biome shows through barren cells) on top of that, `WorldRenderer`
+(bounds outline) and `FishRenderer` on top of everything.
 `FishRenderer` draws each fish as a small triangle: size from the `bodyLength` gene, hue from the
 `bodyHue` gene, and saturation/brightness dimmed toward grey as energy runs low — so genome and
 health are both visible without one drowning out the other. Real fish silhouettes (fins, eyes,
-pattern) need more morphology genes than Milestone 3 introduces.
+pattern) need more morphology genes than exist yet. `HsvColor` is a small shared HSV→RGB helper
+(LibGDX's `Color` has no built-in HSV) used by both `FishRenderer` and `EnvironmentRenderer`.

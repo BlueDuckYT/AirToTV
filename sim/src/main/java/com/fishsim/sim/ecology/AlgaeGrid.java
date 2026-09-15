@@ -1,6 +1,7 @@
 package com.fishsim.sim.ecology;
 
 import com.fishsim.sim.config.AlgaeConfig;
+import com.fishsim.sim.environment.Environment;
 
 import java.util.Arrays;
 
@@ -9,8 +10,6 @@ import java.util.Arrays;
  * and is consumed by fish. Stores energy directly (not a separate "density" converted to energy
  * at eating time) — one fewer unit-conversion constant to track, and it's what a cell's value
  * actually means: how much a fish can eat out of it.
- *
- * No light/biome variation yet (uniform growth everywhere) — that's Milestone 5.
  */
 public final class AlgaeGrid {
 
@@ -29,11 +28,29 @@ public final class AlgaeGrid {
         Arrays.fill(energy, config.maxEnergyPerCell * config.initialFillFraction);
     }
 
-    /** Logistic growth toward the cap, then conservative diffusion to neighboring cells. */
+    /** Logistic growth toward the cap, then conservative diffusion to neighboring cells. Uniform growth rate everywhere. */
     public void step(AlgaeConfig config) {
         for (int i = 0; i < energy.length; i++) {
             double e = energy[i] + config.growthRate * (1 - energy[i] / config.maxEnergyPerCell);
             energy[i] = clamp(e, 0, config.maxEnergyPerCell);
+        }
+        if (config.spreadRate > 0) {
+            diffuse(config.spreadRate);
+        }
+    }
+
+    /** Same as {@link #step(AlgaeConfig)}, but each cell's growth rate is scaled by its biome (SPEC.md §4.9). */
+    public void step(AlgaeConfig config, Environment environment) {
+        for (int cy = 0; cy < gridHeight; cy++) {
+            double worldY = (cy + 0.5) * cellSize;
+            int rowBase = cy * gridWidth;
+            for (int cx = 0; cx < gridWidth; cx++) {
+                double worldX = (cx + 0.5) * cellSize;
+                double multiplier = environment.algaeGrowthMultiplierAt(worldX, worldY);
+                int i = rowBase + cx;
+                double e = energy[i] + config.growthRate * multiplier * (1 - energy[i] / config.maxEnergyPerCell);
+                energy[i] = clamp(e, 0, config.maxEnergyPerCell);
+            }
         }
         if (config.spreadRate > 0) {
             diffuse(config.spreadRate);

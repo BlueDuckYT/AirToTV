@@ -88,6 +88,23 @@ public final class GeneRegistry {
     /** metabolismRate's default, used to express its speed-multiplier upside (see {@link com.fishsim.sim.fish.FishPopulation}). */
     public static final float METABOLISM_RATE_DEFAULT = 0.01f;
 
+    public static final int OPTIMAL_TEMPERATURE_INDEX = STANDARD.register(new GeneDef(
+        "optimalTemperature", "Optimal Temperature", "physiology",
+        0f, 30f, 15f, 1.5f,
+        "Preferred temperature (SPEC.md §4.9/§5.3); the environment's temperature comes from a "
+            + "fish's biome and depth. A penalty grows with distance from this value beyond "
+            + "temperatureTolerance. No single value is optimal everywhere the world's gradient "
+            + "and biomes cover, so this gene creates real spatial selection pressure "
+            + "(Milestone 5) rather than converging on one value."));
+
+    public static final int TEMPERATURE_TOLERANCE_INDEX = STANDARD.register(new GeneDef(
+        "temperatureTolerance", "Temperature Tolerance", "physiology",
+        1f, 15f, 5f, 1f,
+        "Half-width of the penalty-free zone around optimalTemperature. Wider tolerance survives "
+            + "a bigger temperature range, but costs a small constant metabolic tax scaled by "
+            + "this gene (maintaining broader physiological machinery isn't free) even when "
+            + "already at the optimum — otherwise it would have no downside and just max out."));
+
     public static final int CLUTCH_SIZE_INDEX = STANDARD.register(new GeneDef(
         "clutchSize", "Clutch Size", "reproduction",
         1f, 6f, 2f, 0.5f,

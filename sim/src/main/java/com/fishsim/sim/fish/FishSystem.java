@@ -3,6 +3,7 @@ package com.fishsim.sim.fish;
 import com.fishsim.sim.config.FishConfig;
 import com.fishsim.sim.config.GeneticsConfig;
 import com.fishsim.sim.ecology.AlgaeGrid;
+import com.fishsim.sim.environment.Environment;
 import com.fishsim.sim.genetics.GeneRegistry;
 import com.fishsim.sim.genetics.Genome;
 import com.fishsim.sim.rng.Rng;
@@ -14,7 +15,9 @@ import com.fishsim.sim.spatial.SpatialHash;
  * physics, energy accounting, eating, aging, death, and asexual reproduction (SPEC.md §4.1,
  * §4.3, §4.4, §4.6 stage 1, §4.7). bodyLength and metabolismRate are gene-driven and, as of
  * Milestone 4, each carries both a cost and a modeled benefit (see docs/DECISIONS.md) so
- * selection has a real tradeoff to act on rather than a one-directional pressure.
+ * selection has a real tradeoff to act on rather than a one-directional pressure. As of
+ * Milestone 5, the {@link Environment} (biome, depth gradient, barriers, SPEC.md §4.9) also
+ * shapes movement (current, barrier collision) and energy (temperature penalty).
  */
 public final class FishSystem {
 
@@ -34,8 +37,8 @@ public final class FishSystem {
         this.spatialHash = new SpatialHash(worldWidth, worldHeight, config.spatialCellSize);
     }
 
-    public void step(FishPopulation fish, AlgaeGrid algae, FishConfig config, GeneticsConfig geneticsConfig,
-                      Rng rng, double tickSeconds) {
+    public void step(FishPopulation fish, AlgaeGrid algae, Environment environment, FishConfig config,
+                      GeneticsConfig geneticsConfig, Rng rng, double tickSeconds) {
         rebuildSpatialHash(fish);
         int senseCellRadius = Math.max(1, (int) Math.ceil(config.senseRadius / algae.cellSize()));
 
@@ -43,7 +46,7 @@ public final class FishSystem {
         // into slot i (from the current last-alive slot) is always one we've already visited
         // this tick, so nothing is skipped or double-processed.
         for (int i = fish.count() - 1; i >= 0; i--) {
-            stepOneFish(i, fish, algae, config, rng, tickSeconds, senseCellRadius);
+            stepOneFish(i, fish, algae, environment, config, rng, tickSeconds, senseCellRadius);
         }
 
         // Separate pass, over the post-death population only: a fish that died this tick can't
@@ -95,13 +98,18 @@ public final class FishSystem {
         }
     }
 
-    private void stepOneFish(int i, FishPopulation fish, AlgaeGrid algae, FishConfig config,
+    private void stepOneFish(int i, FishPopulation fish, AlgaeGrid algae, Environment environment, FishConfig config,
                               Rng rng, double dt, int senseCellRadius) {
         double px = fish.x(i);
         double py = fish.y(i);
 
         double ax = 0;
         double ay = 0;
+
+        // Water current (SPEC.md §4.9): a steady per-biome push, same as any other acceleration
+        // contribution — a strong current can be swum against but costs real energy to resist.
+        ax += environment.currentXAt(px, py);
+        ay += environment.currentYAt(px, py);
 
         // Wander: a persistent heading that random-walks, rather than pure noise, so motion
         // looks like swimming instead of jittering in place.
@@ -187,10 +195,30 @@ public final class FishSystem {
             vy = Math.min(vy, 0);
         }
 
+        // Barriers (SPEC.md §4.9): a full revert rather than sliding resolution — simple, and
+        // correct as long as a barrier is at least as thick as one tick's worth of movement
+        // (maxSpeed * dt), which any reasonably-sized rock wall is.
+        if (environment.blocksMovement(newX, newY)) {
+            newX = px;
+            newY = py;
+            vx = 0;
+            vy = 0;
+        }
+
         double mass = fish.mass(i);
         double movementCost = config.movementCostCoefficient * speed * speed * mass * dt;
         double massScaling = Math.pow(mass, 0.75); // Kleiber's law
         double basalMetabolism = fish.metabolismRate(i) * massScaling * dt;
+
+        // Temperature (SPEC.md §4.9, §5.3): a penalty beyond the fish's tolerance window around
+        // its own optimum, plus a small constant tax for how wide that window is (so tolerance
+        // isn't a free upgrade) — see optimalTemperature/temperatureTolerance in GeneRegistry.
+        double envTemperature = environment.temperatureAt(newX, newY);
+        double optimalTemperature = fish.genome(i).get(GeneRegistry.OPTIMAL_TEMPERATURE_INDEX);
+        double temperatureTolerance = fish.genome(i).get(GeneRegistry.TEMPERATURE_TOLERANCE_INDEX);
+        double temperatureDeviation = Math.max(0, Math.abs(envTemperature - optimalTemperature) - temperatureTolerance);
+        double temperatureCost = config.temperaturePenaltyCoefficient * temperatureDeviation * temperatureDeviation * dt
+            + config.temperatureToleranceCostCoefficient * temperatureTolerance * dt;
 
         // bodyLength's modeled upside (Milestone 4): a bigger mouth eats more per tick, scaled
         // the same way as basal metabolism (mass^0.75) so bodyLength's basal-cost-to-intake
@@ -201,7 +229,8 @@ public final class FishSystem {
         int newCy = algae.cellY(newY);
         double eaten = algae.consume(newCx, newCy, config.eatRate * massScaling * dt);
 
-        double newEnergy = fish.energy(i) - movementCost - basalMetabolism + eaten * config.digestionEfficiency;
+        double newEnergy = fish.energy(i) - movementCost - basalMetabolism - temperatureCost
+            + eaten * config.digestionEfficiency;
         long newAge = fish.age(i) + 1;
 
         if (newEnergy <= 0 || newAge >= config.maxAgeTicks) {

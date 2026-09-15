@@ -20,11 +20,21 @@ final class ConfigLocator {
     }
 
     static Path find(String fileName) {
+        return findProjectRoot().resolve("configs").resolve(fileName);
+    }
+
+    /**
+     * The repo root (the directory containing {@code configs/}), for resolving other
+     * repo-root-relative paths a loaded config might reference (e.g.
+     * {@code SimConfig.environment.mapImage}) — {@code sim} itself stays unaware of any
+     * cwd-search logic; only {@code core} (and {@code headless}, via its fixed working
+     * directory) is responsible for turning such a path into one that opens correctly.
+     */
+    static Path findProjectRoot() {
         Path dir = Path.of("").toAbsolutePath();
         for (int i = 0; i <= MAX_LEVELS_UP; i++) {
-            Path candidate = dir.resolve("configs").resolve(fileName);
-            if (Files.isRegularFile(candidate)) {
-                return candidate;
+            if (Files.isDirectory(dir.resolve("configs"))) {
+                return dir;
             }
             Path parent = dir.getParent();
             if (parent == null) {
@@ -33,7 +43,6 @@ final class ConfigLocator {
             dir = parent;
         }
         throw new UncheckedIOException(new IOException(
-            "Could not find configs/" + fileName + " searching upward from "
-                + Path.of("").toAbsolutePath()));
+            "Could not find a configs/ directory searching upward from " + Path.of("").toAbsolutePath()));
     }
 }

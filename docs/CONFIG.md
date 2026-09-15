@@ -48,6 +48,8 @@ uniform across all fish.
 | `fish.wanderJitter` | double | `0.15` | Std. dev. (radians) of the per-tick random walk applied to each fish's wander heading. Kept small relative to the drag relaxation time — see `docs/DECISIONS.md`. |
 | `fish.seekFoodWeight` | double | `50.0` | Steering weight for heading toward nearby food. |
 | `fish.separationWeight` | double | `100.0` | Steering weight for the fish-fish separation force. |
+| `fish.temperaturePenaltyCoefficient` | double | `0.002` | Energy/tick per (degrees beyond `temperatureTolerance`)². See the `optimalTemperature`/`temperatureTolerance` genes, `docs/GENES.md`. |
+| `fish.temperatureToleranceCostCoefficient` | double | `0.0005` | Energy/tick per unit of `temperatureTolerance` — that gene's constant maintenance cost, charged even exactly at the optimum. |
 
 ## `genetics` (SPEC.md §4.7)
 
@@ -56,6 +58,39 @@ uniform across all fish.
 | `genetics.mutationRate` | double | `0.1` | Per-gene probability of mutating at all, on each reproduction event. |
 | `genetics.rareMutationChance` | double | `0.01` | Of the genes that do mutate, the fraction that get a rare large-effect mutation instead. |
 | `genetics.rareMutationScaleMultiplier` | double | `5.0` | Multiplier applied to a gene's `mutationScale` for a rare mutation (helps escape local optima). |
+
+## `environment` (SPEC.md §4.9, Milestone 5)
+
+Defaults to a single uniform biome and no map image, so `new SimConfig()` needs no filesystem
+access — see `docs/DECISIONS.md`. `y` is depth: `0` is shallow/surface, increasing `y` is deeper.
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `environment.mapImage` | string or `null` | `null` | Path (repo-root-relative, like the main config file) to a PNG whose pixel colors are matched against each biome's `mapColor`. `null`/empty means "no map, use `biomes[0]` everywhere." The image's own pixel dimensions become the biome grid's resolution. |
+| `environment.biomes` | list of biome | one default biome | See the sub-table below. |
+| `environment.barriers` | list of barrier | `[]` | See the sub-table below. |
+| `environment.lightAttenuationPerUnitDepth` | double | `0.0015` | Fraction of light lost per world unit of depth (exponential/Beer-Lambert-like: `light = biome.light * exp(-k*y)`). |
+| `environment.temperatureDropPerUnitDepth` | double | `0.01` | Degrees lost per world unit of depth (linear). |
+
+Each entry in `environment.biomes`:
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `id` | string | — (required) | Referenced by nothing else yet; useful for debugging/future UI. |
+| `mapColor` | string | `"#000000"` | Hex color (`#RRGGBB`) matched (nearest) against `mapImage` pixels. |
+| `temperature` | double | `15.0` | Baseline temperature before the depth gradient. Matches `optimalTemperature`'s gene default. |
+| `light` | double | `1.0` | Baseline light before depth attenuation. |
+| `foodGrowthMultiplier` | double | `1.0` | Multiplies the algae grid's `growthRate` for cells in this biome. |
+| `currentX` / `currentY` | double | `0.0` | Steady push (world units/sim-second²) applied to fish in this biome, same as any other steering force. |
+| `backgroundHue` | float | `0.55` | Hue `[0,1]` for rendering and future camouflage (Milestone 6). |
+
+Each entry in `environment.barriers`:
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `id` | string | — (required) | Referenced at runtime by `BarrierSet.setActive(id, bool)` to script a vicariance event. |
+| `minX`/`minY`/`maxX`/`maxY` | double | — (required) | The rectangle fish can't enter while `active`. A wall "with a gap" is just two barriers with space between them. |
+| `active` | boolean | `true` | Whether the barrier currently blocks movement. |
 
 ## Example
 
@@ -69,9 +104,11 @@ uniform across all fish.
 }
 ```
 
-`algae` and `fish` may be omitted entirely (as in `configs/default.json` above) to take every
-default listed in this file, or overridden partially — e.g. `{"fish": {"initialCount": 500}}`
-keeps every other `fish.*` default.
+`algae`, `fish`, `genetics`, and `environment` may be omitted entirely (as in the minimal example
+above) to take every default listed in this file, or overridden partially — e.g.
+`{"fish": {"initialCount": 500}}` keeps every other `fish.*` default. `configs/default.json`
+overrides `environment` with a real four-biome map (`configs/maps/default.png`) and an example
+(inactive) barrier; see that file for a complete, realistic `environment` block.
 
-More fields will be added here as milestones introduce them (mutation rates, biome definitions,
-predation, ...) — SPEC.md §3.4 requires every tunable to be documented.
+More fields will be added here as milestones introduce them (predation, senses, ...) — SPEC.md
+§3.4 requires every tunable to be documented.
