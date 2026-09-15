@@ -1,16 +1,22 @@
 package com.fishsim.sim.config;
 
 /**
- * Tunables for fish movement, energy, and steering (SPEC.md §4.1, §4.3, §4.6 stage 1). None of
- * this is gene-driven yet — every fish uses the same values until Milestone 3 adds a genome.
+ * Tunables for fish movement, energy, and steering (SPEC.md §4.1, §4.3, §4.6 stage 1). Body mass
+ * and metabolism rate are genome-driven as of Milestone 3 (see {@code GeneRegistry}); everything
+ * else here is still uniform across all fish.
  */
 public final class FishConfig {
 
     /** Fish spawned at world creation, placed at uniform-random positions. */
     public int initialCount = 200;
 
-    /** Uniform body mass until Milestone 3's body-length gene drives it. */
-    public double bodyMass = 1.0;
+    /**
+     * Hard cap on population: reproduction stops once this many fish are alive (SPEC.md §11
+     * requires population "does not go extinct or explode unboundedly"). This is a blunt
+     * safeguard, not emergent carrying capacity — see docs/DECISIONS.md. Matches SPEC.md §10's
+     * stated real-time performance target.
+     */
+    public int maxPopulation = 5000;
 
     public double startingEnergy = 5.0;
 
@@ -23,11 +29,11 @@ public final class FishConfig {
     /** Fraction of velocity kept each tick after drag; 1 = no drag, 0 = stops instantly. */
     public double dragRetentionPerTick = 0.96;
 
-    /** Basal metabolism per tick = metabolismRate * mass^0.75 (Kleiber's law, SPEC.md §4.1). */
-    public double metabolismRate = 0.01;
-
     /** Movement cost per tick = movementCostCoefficient * speed^2 * mass (SPEC.md §4.1). */
     public double movementCostCoefficient = 0.00008;
+
+    /** How far (world units) a newborn is placed from its parent. */
+    public double reproductionScatterRadius = 10.0;
 
     /** How far (world units) a fish scans the algae grid for the richest nearby cell. */
     public double senseRadius = 60.0;
@@ -60,14 +66,14 @@ public final class FishConfig {
 
     public void validate() {
         requireNonNegative("fish.initialCount", initialCount);
-        requirePositive("fish.bodyMass", bodyMass);
+        requirePositive("fish.maxPopulation", maxPopulation);
         requireNonNegative("fish.startingEnergy", startingEnergy);
         requirePositive("fish.maxAgeTicks", maxAgeTicks);
         requirePositive("fish.maxSpeed", maxSpeed);
         requirePositive("fish.maxAcceleration", maxAcceleration);
         requireRange01("fish.dragRetentionPerTick", dragRetentionPerTick);
-        requireNonNegative("fish.metabolismRate", metabolismRate);
         requireNonNegative("fish.movementCostCoefficient", movementCostCoefficient);
+        requireNonNegative("fish.reproductionScatterRadius", reproductionScatterRadius);
         requirePositive("fish.senseRadius", senseRadius);
         requireNonNegative("fish.eatThreshold", eatThreshold);
         requireNonNegative("fish.eatRate", eatRate);

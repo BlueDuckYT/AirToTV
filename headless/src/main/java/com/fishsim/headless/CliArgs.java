@@ -9,12 +9,14 @@ final class CliArgs {
     final Long seedOverride;
     final long ticks;
     final Path outDir;
+    final long statsIntervalTicks;
 
-    private CliArgs(Path configPath, Long seedOverride, long ticks, Path outDir) {
+    private CliArgs(Path configPath, Long seedOverride, long ticks, Path outDir, long statsIntervalTicks) {
         this.configPath = configPath;
         this.seedOverride = seedOverride;
         this.ticks = ticks;
         this.outDir = outDir;
+        this.statsIntervalTicks = statsIntervalTicks;
     }
 
     static CliArgs parse(String[] args) {
@@ -22,6 +24,7 @@ final class CliArgs {
         Long seedOverride = null;
         long ticks = 1000;
         Path outDir = null;
+        Long statsIntervalTicks = null;
 
         for (int i = 0; i < args.length; i++) {
             String arg = args[i];
@@ -38,9 +41,12 @@ final class CliArgs {
                 case "--out":
                     outDir = Path.of(requireValue(args, ++i, arg));
                     break;
+                case "--stats-interval":
+                    statsIntervalTicks = Long.parseLong(requireValue(args, ++i, arg));
+                    break;
                 default:
                     throw new IllegalArgumentException("Unknown argument: " + arg
-                        + " (expected --config, --seed, --ticks, --out)");
+                        + " (expected --config, --seed, --ticks, --out, --stats-interval)");
             }
         }
 
@@ -50,8 +56,15 @@ final class CliArgs {
         if (outDir == null) {
             outDir = Path.of("runs", "run-" + System.currentTimeMillis());
         }
+        if (statsIntervalTicks == null) {
+            // ~500 stats.csv rows regardless of run length, unless the caller wants finer detail.
+            statsIntervalTicks = Math.max(1, ticks / 500);
+        }
+        if (statsIntervalTicks <= 0) {
+            throw new IllegalArgumentException("--stats-interval must be positive, was " + statsIntervalTicks);
+        }
 
-        return new CliArgs(configPath, seedOverride, ticks, outDir);
+        return new CliArgs(configPath, seedOverride, ticks, outDir, statsIntervalTicks);
     }
 
     private static String requireValue(String[] args, int index, String flag) {

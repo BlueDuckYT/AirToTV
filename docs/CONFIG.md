@@ -24,20 +24,20 @@ to the defaults below. `configs/default.json` is the baseline preset.
 
 ## `fish` (SPEC.md §4.1, §4.3, §4.6 stage 1)
 
-None of this is gene-driven yet (every fish uses the same values) — Milestone 3 replaces the
-per-fish constants (`bodyMass`, the steering weights, etc.) with genome-derived values.
+Body mass and metabolism rate are genome-driven (see `docs/GENES.md`); everything below is still
+uniform across all fish.
 
 | Field | Type | Default | Meaning |
 |---|---|---|---|
 | `fish.initialCount` | int | `200` | Fish spawned at world creation, at uniform-random positions. |
-| `fish.bodyMass` | double | `1.0` | Uniform body mass until a body-length gene exists. |
+| `fish.maxPopulation` | int | `5000` | Hard cap: reproduction stops once this many fish are alive. A blunt safeguard against unbounded population growth (SPEC.md §11), not emergent carrying capacity — see `docs/DECISIONS.md`. |
 | `fish.startingEnergy` | double | `5.0` | Energy each spawned fish starts with. |
 | `fish.maxAgeTicks` | long | `30000` | Ticks a fish can live before dying of old age (1000 sim-seconds at the default tick rate). |
 | `fish.maxSpeed` | double | `60.0` | Speed cap, world units/sim-second. |
 | `fish.maxAcceleration` | double | `90.0` | Cap on combined steering acceleration, world units/sim-second². |
 | `fish.dragRetentionPerTick` | double | `0.96` | Fraction of velocity kept each tick after drag; `1` = no drag, `0` = stops instantly. |
-| `fish.metabolismRate` | double | `0.01` | Basal metabolism per tick = `metabolismRate * mass^0.75` (Kleiber's law). |
 | `fish.movementCostCoefficient` | double | `0.00008` | Movement cost per tick = `movementCostCoefficient * speed^2 * mass`. |
+| `fish.reproductionScatterRadius` | double | `10.0` | How far (world units) a newborn is placed from its parent. |
 | `fish.senseRadius` | double | `60.0` | How far (world units) a fish scans the algae grid for the richest nearby cell. |
 | `fish.eatThreshold` | double | `1.0` | Minimum cell energy considered worth seeking out or eating. |
 | `fish.eatRate` | double | `1.0` | Max energy a fish can strip from its current cell per tick. |
@@ -48,6 +48,14 @@ per-fish constants (`bodyMass`, the steering weights, etc.) with genome-derived 
 | `fish.wanderJitter` | double | `0.15` | Std. dev. (radians) of the per-tick random walk applied to each fish's wander heading. Kept small relative to the drag relaxation time — see `docs/DECISIONS.md`. |
 | `fish.seekFoodWeight` | double | `50.0` | Steering weight for heading toward nearby food. |
 | `fish.separationWeight` | double | `100.0` | Steering weight for the fish-fish separation force. |
+
+## `genetics` (SPEC.md §4.7)
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `genetics.mutationRate` | double | `0.1` | Per-gene probability of mutating at all, on each reproduction event. |
+| `genetics.rareMutationChance` | double | `0.01` | Of the genes that do mutate, the fraction that get a rare large-effect mutation instead. |
+| `genetics.rareMutationScaleMultiplier` | double | `5.0` | Multiplier applied to a gene's `mutationScale` for a rare mutation (helps escape local optima). |
 
 ## Example
 

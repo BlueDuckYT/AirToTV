@@ -2,6 +2,7 @@ package com.fishsim.headless;
 
 import com.fishsim.sim.config.ConfigLoader;
 import com.fishsim.sim.config.SimConfig;
+import com.fishsim.sim.genetics.GeneRegistry;
 import com.fishsim.sim.world.World;
 
 import java.io.IOException;
@@ -13,9 +14,9 @@ import java.nio.file.Files;
  * <pre>./gradlew :headless:run --args="--config configs/default.json --seed 42 --ticks 500000 --out runs/run42"</pre>
  *
  * {@code summary.txt} covers timing, a determinism-check state hash, and the final
- * population/energy snapshot. {@code stats.csv} (population/food/energy over time, not just at
- * the end) and {@code species.json}/{@code events.log} (SPEC.md §8) still need genes and species
- * to be meaningful and arrive with Milestone 3+.
+ * population/energy snapshot. {@code stats.csv} samples population/food/energy and per-gene
+ * means roughly every {@code ticks/500} ticks (override with {@code --stats-interval}).
+ * {@code species.json}/{@code events.log} (SPEC.md §8) still need species to exist, Milestone 7+.
  */
 public final class HeadlessRunner {
 
@@ -26,14 +27,24 @@ public final class HeadlessRunner {
         long seed = cli.seedOverride != null ? cli.seedOverride : config.seed;
         World world = new World(config, seed);
 
+        Files.createDirectories(cli.outDir);
+
         long startNanos = System.nanoTime();
-        for (long t = 0; t < cli.ticks; t++) {
-            world.step();
+        try (StatsWriter stats = new StatsWriter(cli.outDir.resolve("stats.csv"), GeneRegistry.STANDARD)) {
+            stats.sample(world); // tick 0, before anything happens
+            for (long t = 0; t < cli.ticks; t++) {
+                world.step();
+                if (world.getTick() % cli.statsIntervalTicks == 0) {
+                    stats.sample(world);
+                }
+            }
+            if (cli.ticks % cli.statsIntervalTicks != 0) {
+                stats.sample(world); // always include the final tick, even mid-interval
+            }
         }
         double elapsedSeconds = (System.nanoTime() - startNanos) / 1_000_000_000.0;
         double ticksPerSecond = elapsedSeconds > 0 ? cli.ticks / elapsedSeconds : Double.POSITIVE_INFINITY;
 
-        Files.createDirectories(cli.outDir);
         String summary = summarize(cli, config, seed, world, elapsedSeconds, ticksPerSecond);
         Files.writeString(cli.outDir.resolve("summary.txt"), summary);
         System.out.print(summary);

@@ -1,5 +1,8 @@
 package com.fishsim.sim.fish;
 
+import com.fishsim.sim.genetics.GeneRegistry;
+import com.fishsim.sim.genetics.Genome;
+
 import java.util.Arrays;
 
 /**
@@ -9,7 +12,10 @@ import java.util.Arrays;
  * Fish are identified purely by their current array index. {@link #remove} is swap-remove
  * (the last alive fish's data replaces the removed slot), so an index is only stable within a
  * tick, not across one — nothing outside a single {@code World.step()} should hold onto one.
- * No gene/identity data yet; that arrives with Milestone 3.
+ *
+ * Body mass and metabolism rate are gene-driven (SPEC.md §5) but fixed at birth (no growth model
+ * yet), so they're read out of the genome once in {@link #spawn} and cached in plain arrays —
+ * the per-tick hot loop in {@code FishSystem} never has to touch a {@code Genome} object.
  */
 public final class FishPopulation {
 
@@ -20,7 +26,9 @@ public final class FishPopulation {
     private double[] wanderAngle;
     private double[] energy;
     private double[] mass;
+    private double[] metabolismRate;
     private long[] age;
+    private Genome[] genome;
     private int count;
 
     public FishPopulation(int initialCapacity) {
@@ -32,11 +40,13 @@ public final class FishPopulation {
         wanderAngle = new double[capacity];
         energy = new double[capacity];
         mass = new double[capacity];
+        metabolismRate = new double[capacity];
         age = new long[capacity];
+        genome = new Genome[capacity];
     }
 
-    /** Adds a new fish at rest and returns its index. */
-    public int spawn(double x, double y, double energy, double mass) {
+    /** Adds a new fish at rest, deriving its body mass and metabolism rate from its genome, and returns its index. */
+    public int spawn(double x, double y, double energy, Genome genome) {
         ensureCapacity(count + 1);
         int i = count++;
         this.x[i] = x;
@@ -45,8 +55,10 @@ public final class FishPopulation {
         this.vy[i] = 0;
         this.wanderAngle[i] = 0;
         this.energy[i] = energy;
-        this.mass[i] = mass;
+        this.mass[i] = genome.get(GeneRegistry.BODY_LENGTH_INDEX);
+        this.metabolismRate[i] = genome.get(GeneRegistry.METABOLISM_RATE_INDEX);
         this.age[i] = 0;
+        this.genome[i] = genome;
         return i;
     }
 
@@ -61,8 +73,11 @@ public final class FishPopulation {
             wanderAngle[i] = wanderAngle[last];
             energy[i] = energy[last];
             mass[i] = mass[last];
+            metabolismRate[i] = metabolismRate[last];
             age[i] = age[last];
+            genome[i] = genome[last];
         }
+        genome[last] = null; // let the dead slot's genome be garbage collected
     }
 
     private void ensureCapacity(int min) {
@@ -77,7 +92,9 @@ public final class FishPopulation {
         wanderAngle = Arrays.copyOf(wanderAngle, newCapacity);
         energy = Arrays.copyOf(energy, newCapacity);
         mass = Arrays.copyOf(mass, newCapacity);
+        metabolismRate = Arrays.copyOf(metabolismRate, newCapacity);
         age = Arrays.copyOf(age, newCapacity);
+        genome = Arrays.copyOf(genome, newCapacity);
     }
 
     public int count() {
@@ -130,12 +147,20 @@ public final class FishPopulation {
         return mass[i];
     }
 
+    public double metabolismRate(int i) {
+        return metabolismRate[i];
+    }
+
     public long age(int i) {
         return age[i];
     }
 
     public void setAge(int i, long value) {
         age[i] = value;
+    }
+
+    public Genome genome(int i) {
+        return genome[i];
     }
 
     public double totalEnergy() {

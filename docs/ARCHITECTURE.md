@@ -91,12 +91,32 @@ Milestone 6). This is why `World.totalSystemEnergy()` can drop sharply when fish
 never *increases* without algae growth, which is the invariant `WorldEnergyConservationTest`
 actually checks (SPEC.md §11).
 
+## Genetics (SPEC.md §5, §4.7)
+
+- `com.fishsim.sim.genetics.GeneRegistry`: an ordered list of `GeneDef`s; a gene's registration
+  order is its index into every `Genome`'s `float[]`. `GeneRegistry.STANDARD` is the sim's one
+  registry, with `*_INDEX` constants for genes that specific systems (fish physics, rendering)
+  need to read directly; generic code (future inspector/stats) should iterate `genes()` instead.
+- `Genome`: one float per registered gene. `mutate()` implements SPEC.md §4.7 exactly — each gene
+  independently has `mutationRate` chance to mutate, by Gaussian noise scaled by that gene's
+  `mutationScale` (rarely, `rareMutationScaleMultiplier` times larger), clamped to range.
+- `GeneticDistance`: weighted, range-normalized Euclidean distance (SPEC.md §5.2). Not used by
+  anything yet (mate compatibility/speciation are Milestone 7) but built now as core genome
+  infrastructure, per the SPEC.md §11 test list.
+- Body mass and metabolism rate are read from the genome once at birth and cached in
+  `FishPopulation`'s plain arrays (see the class doc) — the per-tick hot loop never touches a
+  `Genome` object. `FishSystem.reproduce()` runs as a second pass after the main physics/death
+  loop each tick: eligible fish (energy above their own `reproductionEnergyThreshold` gene) spawn
+  `clutchSize` mutated-clone offspring, scattered near the parent, paying `clutchSize × eggEnergy`
+  from their own energy.
+
 ## Rendering (SPEC.md §7)
 
 `FishSimApp` owns an `OrthographicCamera` for world-space rendering (panned/zoomed by
 `CameraController`) and a separate screen-space `hudCamera` for the tick/mode/fps/population
 readout, so the HUD doesn't pan or zoom with the world. Draw order: `AlgaeRenderer` (cells tinted
-by energy, barren-to-lush) underneath, `WorldRenderer` (bounds outline) and `FishRenderer`
-(fish as small triangles pointing along velocity, tinted red-to-blue by energy) on top. These are
-placeholder shapes — SPEC.md §7.1's procedural fish-from-genes rendering arrives once there's a
-genome to draw from, in Milestone 3+.
+by energy, barren-to-lush) underneath, `WorldRenderer` (bounds outline) and `FishRenderer` on top.
+`FishRenderer` draws each fish as a small triangle: size from the `bodyLength` gene, hue from the
+`bodyHue` gene, and saturation/brightness dimmed toward grey as energy runs low — so genome and
+health are both visible without one drowning out the other. Real fish silhouettes (fins, eyes,
+pattern) need more morphology genes than Milestone 3 introduces.

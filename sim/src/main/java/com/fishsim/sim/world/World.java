@@ -4,6 +4,8 @@ import com.fishsim.sim.config.SimConfig;
 import com.fishsim.sim.ecology.AlgaeGrid;
 import com.fishsim.sim.fish.FishPopulation;
 import com.fishsim.sim.fish.FishSystem;
+import com.fishsim.sim.genetics.GeneRegistry;
+import com.fishsim.sim.genetics.Genome;
 import com.fishsim.sim.rng.Rng;
 
 /**
@@ -40,7 +42,9 @@ public final class World {
         for (int i = 0; i < config.fish.initialCount; i++) {
             double x = rng.nextDouble(0, config.worldWidth);
             double y = rng.nextDouble(0, config.worldHeight);
-            fish.spawn(x, y, config.fish.startingEnergy, config.fish.bodyMass);
+            // Founders start at the registry defaults (not mutated); variation enters the
+            // population from generation 1 onward via reproduction (SPEC.md §4.7).
+            fish.spawn(x, y, config.fish.startingEnergy, Genome.defaults(GeneRegistry.STANDARD));
         }
     }
 
@@ -49,7 +53,7 @@ public final class World {
         tick++;
 
         algae.step(config.algae);
-        fishSystem.step(fish, algae, config.fish, rng, 1.0 / config.tickRate);
+        fishSystem.step(fish, algae, config.fish, config.genetics, rng, 1.0 / config.tickRate);
 
         long draw = rng.nextLong();
         stateHash = mix(stateHash ^ draw, tick);

@@ -79,3 +79,36 @@ to ~20 with the same force budget, on top of raising `maxSpeed`/`maxAcceleration
 any future steering behavior: check a force's *decorrelation* time against the physics system's
 *relaxation* time, not just its magnitude — verified via the headless `fish avg speed` stat
 (`FishPopulation.averageSpeed()`) rather than eyeballing the renderer.
+
+## Milestone 3
+
+**`bodyLength` maps to mass linearly, not `length³`.** A cube-law volume-to-mass scaling would be
+more realistic, but it's an extra constant to tune for no behavioral difference at this stage
+(genes aren't tied to a full tradeoff model until Milestone 4 anyway — see docs/GENES.md's "Known
+simplifications"). Revisit alongside Milestone 4's energy-model pass if the linear mapping turns
+out to make selection on body size behave oddly.
+
+**`fish.maxPopulation` is a hard cap, added reactively.** Testing this milestone's headless
+runner surfaced a real problem: with reproduction now spending energy roughly 1:1 into offspring
+(a clutch's total cost equals what its members receive) and no maturity age or density-dependent
+cost, population growth is essentially unbounded until food scarcity forces it down — and
+unbounded growth ran straight into a second problem (see below) before that natural check could
+kick in. A 20,000-tick run reached 18,500+ fish by tick 3,400 with algae crashed to near-zero and
+still climbing. SPEC.md §11 explicitly requires population "does not go extinct or explode
+unboundedly," so this needed a fix now, not a deferral. `maxPopulation` (default 5000, matching
+the SPEC.md §10 real-time performance target) is a blunt stopgap — reproduction just stops past
+the cap — not emergent carrying capacity. The real fix (Milestone 4's fuller energy/tradeoff
+model, and/or a maturity-age gene so newborns can't immediately re-reproduce) should make the cap
+rarely or never binding in practice; until then it's what keeps a long run finite.
+
+**Known follow-up: dense fish clustering degrades spatial-hash query performance.** With the
+population cap in place, a 30,000-tick run still slowed from >100,000 ticks/sec (low population)
+to ~600 ticks/sec (population near the 5000 cap) — both bounded and fine for headless/real-time
+use (well above the 30 ticks/sec real-time target), but a real inefficiency. Likely cause:
+offspring spawn within `reproductionScatterRadius` (10 units) of their parent and wander with a
+now-coherent, slow-turning heading (see the movement-tuning entry above), so population growth
+concentrates fish into small regions faster than they disperse — some `SpatialHash` buckets end
+up holding a large fraction of the population, making separation queries against them closer to
+O(n) than O(1). Not fixed here (out of Milestone 3's scope), but worth remembering for Milestone
+10's dedicated performance pass: options include capping candidates considered per query, biasing
+newborn placement to spread out more, or a stricter density-dependent death/reproduction cost.

@@ -1,15 +1,18 @@
 package com.fishsim.sim.fish;
 
 import com.fishsim.sim.config.FishConfig;
+import com.fishsim.sim.config.GeneticsConfig;
 import com.fishsim.sim.ecology.AlgaeGrid;
+import com.fishsim.sim.genetics.GeneRegistry;
+import com.fishsim.sim.genetics.Genome;
 import com.fishsim.sim.rng.Rng;
 import com.fishsim.sim.spatial.IntList;
 import com.fishsim.sim.spatial.SpatialHash;
 
 /**
- * Per-tick fish behavior: gene-weighted steering (Milestone 2 uses fixed weights; genes arrive
- * in Milestone 3), movement physics, energy accounting, eating, aging, and death (SPEC.md §4.1,
- * §4.3, §4.4, §4.6 stage 1).
+ * Per-tick fish behavior: steering (still fixed weights; only body mass and metabolism are
+ * gene-driven so far), movement physics, energy accounting, eating, aging, death, and asexual
+ * reproduction (SPEC.md §4.1, §4.3, §4.4, §4.6 stage 1, §4.7).
  */
 public final class FishSystem {
 
@@ -29,7 +32,8 @@ public final class FishSystem {
         this.spatialHash = new SpatialHash(worldWidth, worldHeight, config.spatialCellSize);
     }
 
-    public void step(FishPopulation fish, AlgaeGrid algae, FishConfig config, Rng rng, double tickSeconds) {
+    public void step(FishPopulation fish, AlgaeGrid algae, FishConfig config, GeneticsConfig geneticsConfig,
+                      Rng rng, double tickSeconds) {
         rebuildSpatialHash(fish);
         int senseCellRadius = Math.max(1, (int) Math.ceil(config.senseRadius / algae.cellSize()));
 
@@ -39,6 +43,47 @@ public final class FishSystem {
         for (int i = fish.count() - 1; i >= 0; i--) {
             stepOneFish(i, fish, algae, config, rng, tickSeconds, senseCellRadius);
         }
+
+        // Separate pass, over the post-death population only: a fish that died this tick can't
+        // reproduce, and newborns (appended past the pre-reproduction count) don't reproduce
+        // again in the same tick they're born.
+        reproduce(fish, config, geneticsConfig, rng);
+    }
+
+    private void reproduce(FishPopulation fish, FishConfig config, GeneticsConfig geneticsConfig, Rng rng) {
+        int countBeforeBirths = fish.count();
+        for (int i = 0; i < countBeforeBirths; i++) {
+            if (fish.count() >= config.maxPopulation) {
+                break; // hard cap (SPEC.md §11); see docs/DECISIONS.md
+            }
+            Genome parent = fish.genome(i);
+            double threshold = parent.get(GeneRegistry.REPRODUCTION_ENERGY_THRESHOLD_INDEX);
+            if (fish.energy(i) < threshold) {
+                continue;
+            }
+            int clutchSize = Math.max(1, Math.round(parent.get(GeneRegistry.CLUTCH_SIZE_INDEX)));
+            double eggEnergy = parent.get(GeneRegistry.EGG_ENERGY_INDEX);
+            double totalCost = clutchSize * eggEnergy;
+            if (fish.energy(i) - totalCost <= 0) {
+                continue; // reproducing now would kill the parent outright; wait for more energy
+            }
+
+            double px = fish.x(i);
+            double py = fish.y(i);
+            for (int c = 0; c < clutchSize; c++) {
+                Genome childGenome = parent.mutate(GeneRegistry.STANDARD, geneticsConfig, rng);
+                double angle = rng.nextDouble(0, Math.PI * 2);
+                double radius = rng.nextDouble(0, config.reproductionScatterRadius);
+                double childX = clamp(px + Math.cos(angle) * radius, 0, worldWidth);
+                double childY = clamp(py + Math.sin(angle) * radius, 0, worldHeight);
+                fish.spawn(childX, childY, eggEnergy, childGenome);
+            }
+            fish.setEnergy(i, fish.energy(i) - totalCost);
+        }
+    }
+
+    private static double clamp(double v, double min, double max) {
+        return Math.min(Math.max(v, min), max);
     }
 
     private void rebuildSpatialHash(FishPopulation fish) {
@@ -136,7 +181,7 @@ public final class FishSystem {
 
         double mass = fish.mass(i);
         double movementCost = config.movementCostCoefficient * speed * speed * mass * dt;
-        double basalMetabolism = config.metabolismRate * Math.pow(mass, 0.75) * dt;
+        double basalMetabolism = fish.metabolismRate(i) * Math.pow(mass, 0.75) * dt;
 
         int newCx = algae.cellX(newX);
         int newCy = algae.cellY(newY);
