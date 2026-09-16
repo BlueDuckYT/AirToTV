@@ -446,3 +446,100 @@ those all stay registry-genome-only (SPEC.md §5.2 explicitly scopes distance "o
 genes"). Two fish with wildly different "personalities" (brain weights) but identical registry
 genomes are still fully compatible mates and the same species under the current scheme; see
 `docs/DECISIONS.md`.
+
+## A serializable RNG (SPEC.md §3.3/§9, Milestone 10)
+
+`com.fishsim.sim.rng.Rng` no longer wraps `java.util.SplittableRandom`. It's now a single-state
+SplitMix64 generator implemented directly in `sim` — the same finalizer constants `World.mix()`
+already used for state hashing, reused here for consistency — specifically because
+`SplittableRandom` exposes no way to read or restore its internal state, and SPEC.md §9's save/load
+requires exactly that ("save ... RNG state to a file" / "loading a save and continuing must produce
+the same results as never having saved"). `Rng.captureState()`/`Rng.fromState(RngState)` expose a
+plain, Gson-serializable snapshot (including the cached Box-Muller spare gaussian, so a save/load
+boundary landing mid-pair doesn't lose it and diverge afterward). `Rng`'s full public API (`nextInt`,
+`nextDouble`, `nextGaussian`, `split`, ...) is unchanged, so this was a zero-call-site-change swap
+everywhere else in `sim` — verified by the pre-existing `sim:test` suite (110+ tests, including the
+RNG-sequence-sensitive `WorldSelectionTest`) passing unmodified after the swap. See
+`docs/DECISIONS.md` for why `split()` doesn't need `SplittableRandom`'s own per-stream-gamma
+technique to be safe here.
+
+## Save/load (SPEC.md §9, Milestone 10)
+
+`World.save(Path)`/`World.load(Path)` persist and reconstruct **full** world state — distinct from
+Milestone 8's `WorldSnapshot` (an in-memory, UI-facing "rewind for a video take" feature that
+explicitly does *not* preserve RNG state, fish identity, or wander heading; see its class doc).
+`WorldSave` is the Gson-serialized DTO: config, tick, state hash, `Rng.RngState`, every fish's full
+state (position, velocity, **wander angle** — easy to forget, and the actual bug that first broke
+this feature's determinism test, see `docs/DECISIONS.md` — energy, age, genome, lineage, species,
+kill/children counts, neural brain if any, and its own `fishId`), the algae grid, barrier toggle
+states, species history (`SpeciesTracker.restoreFrom`), and the event scheduler's accumulated
+climate shift + event log.
+
+Gson (de)serializes `Genome`, `NeuralBrain`, `Species`, `SpeciesEvent`, and `EnvironmentalEvent`
+directly as fields of `WorldSave` — none of them expose a public no-arg constructor, but Gson's
+documented default behavior for such a type (no registered `InstanceCreator`) is to allocate the
+instance without invoking any constructor at all (via `sun.misc.Unsafe`) and populate fields via
+reflection. This is safe here specifically because none of those classes have constructor-enforced
+invariants beyond "these are the field values." `SpeciesTracker.restoreFrom(...)`/
+`EventScheduler.restoreFrom(...)` accept the deserialized objects directly — `WorldSave` itself
+lives in `sim.world`, outside `sim.species`'s package boundary, so it can't construct a `Species`
+itself, but it doesn't need to: Gson already built valid instances, and `restoreFrom` just stores
+the references.
+
+Verified by `WorldSaveTest`'s `loadingASaveAndContinuingMatchesNeverHavingSavedAtAll`: run 300
+ticks straight, compare against 150 ticks + save + load + 150 more ticks, from the same seed — the
+final `stateHash()` must match exactly, the literal SPEC.md §11 requirement ("identical seed +
+config -> identical state hash after N ticks, including across save/load").
+
+`HeadlessRunner` is the actual save/load-aware launcher (`World` itself stays filesystem-agnostic,
+SPEC.md §3.1): `--load <path>` resumes from a save instead of `--config` (mutually exclusive with
+`--seed`, since the save's own RNG state is authoritative); every run writes `save.json` into
+`--out` at the end, so `--load runs/.../save.json` always works without a separate flag; and
+`config.autosaveIntervalTicks` (if positive) writes a rolling `autosave.json` at that interval.
+
+## Environmental events (SPEC.md §4.9, Milestone 10)
+
+`com.fishsim.sim.events.EventScheduler.apply(...)` runs first in `World.step()`, before anything
+tick-dependent: it computes a combined temperature offset (seasonal `sin` cycle + accumulated
+climate shift) and food-growth multiplier (seasonal cycle × any active scripted food boom/crash),
+then hands both to `Environment.setGlobalTemperatureOffset`/`setGlobalGrowthMultiplier` — new
+mutable fields on `Environment`, defaulting to the neutral values (0, 1.0), that `temperatureAt`/
+`algaeGrowthMultiplierAt` fold in on top of each biome's own static values. `FishSystem`/
+`AlgaeGrid` call those same two methods exactly as before Milestone 10 and don't know events exist
+at all — the whole feature is additive by construction, not just by testing (any config that never
+sets `events.*` gets `Environment` fields that never move from their neutral defaults).
+
+A `DISASTER`-type scripted event is the one exception to "everything flows through Environment": it
+directly calls `FishPopulation.remove` (backward-iteration-safe, same swap-remove pattern as
+ordinary death handling) for every fish inside its rectangle, and `AlgaeGrid.setEnergyAt(..., 0)`
+(the same snapshot/restore-only escape hatch `WorldSnapshot`/`WorldSave` already use) for every
+cell inside it — "a disaster that wipes a region" destroys energy outright rather than routing it
+to detritus, a deliberate choice (see `docs/DECISIONS.md`).
+
+Entirely deterministic — every input is the tick counter and config, never `Rng` — so enabling
+events never perturbs the simulation's one random stream, the same reasoning `SpeciesNamer`'s
+hue-stepping already relies on (SPEC.md §3.3).
+
+## Profiler (SPEC.md §10, Milestone 10)
+
+`com.fishsim.sim.profiling.TickProfiler` is a primitive-array per-`Phase` timer (`EVENTS`,
+`ECOLOGY`, `FISH_MOVEMENT`, `REPRODUCTION`, `PREDATION`, `SPECIATION`, `RENDERING`) — no boxing, no
+per-tick allocation, since SPEC.md §10's own "avoid per-tick allocations in hot paths" applies to
+the profiler measuring the sim just as much as to the sim itself. `World` owns one instance and
+constructor-injects it into `FishSystem` (a one-time wire-up, not a `step()` parameter, so this
+added zero call-site changes to `FishSystem.step()`'s already-long parameter list — every one of
+Milestone 9's 23 existing `new FishSystem(...)` call sites kept working via a delegating
+convenience constructor). `FishSystem` records its own `FISH_MOVEMENT`/`REPRODUCTION`/`PREDATION`
+phases into that shared instance; `World.step()` records `EVENTS`/`ECOLOGY`/`SPECIATION` around its
+own calls. `core`'s `FishSimApp` records `RENDERING` around its own render call and reads the same
+`world.getProfiler()` — one profiler, sim and rendering phases together.
+
+SPEC.md's phase list ("sensing, behavior, physics, ecology, speciation, rendering") is finer than
+what actually exists as separate method calls: sensing/behavior/physics are fused into one
+per-fish loop (`FishSystem.stepOneFish`) rather than three separate passes, so `FISH_MOVEMENT`
+covers all three together — see `Phase`'s own doc for why splitting that loop into three timed
+sub-phases wasn't done (the instrumentation overhead of `System.nanoTime()` calls inside the hot
+per-fish loop would itself become measurable at population scale). `HeadlessRunner`'s `summary.txt`
+reports every phase's smoothed average; `core`'s HUD has a toggleable (F6) text overlay doing the
+same — a text readout, not a graphical bar chart, given this session's established UI-verification
+limitations (see `docs/DECISIONS.md`).

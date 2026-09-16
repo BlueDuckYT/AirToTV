@@ -330,4 +330,56 @@ class FishSystemPredationTest {
             "dead fish's body mass value should have been returned as detritus: before=" + algaeBefore
                 + " after=" + algae.totalEnergy());
     }
+
+    /**
+     * SPEC.md §10 performance cap: a predator in a dense cluster only examines
+     * {@code maxHuntCandidatesPerAttempt} candidates, not every fish in range. Still hunts
+     * successfully — the cap trades "guaranteed globally-best prey" for a bounded worst case,
+     * not for "stops hunting entirely" (see docs/DECISIONS.md).
+     */
+    @Test
+    void huntingStillSucceedsWhenCandidatesFarExceedTheCap() {
+        AlgaeConfig algaeConfig = new AlgaeConfig();
+        algaeConfig.initialFillFraction = 0;
+        algaeConfig.growthRate = 0;
+        AlgaeGrid algae = new AlgaeGrid(WORLD_SIZE, WORLD_SIZE, algaeConfig);
+        Environment environment = neutralEnvironment();
+
+        FishConfig fishConfig = new FishConfig();
+        fishConfig.maxAgeTicks = 1_000_000;
+        fishConfig.baseDetectionChance = 1.0;
+        fishConfig.contrastDetectionWeight = 0;
+        fishConfig.preferenceDetectionWeight = 0;
+        fishConfig.baseCatchChance = 1.0;
+        fishConfig.jawStrengthCatchWeight = 0;
+        fishConfig.armorCatchWeight = 0;
+        fishConfig.spinesCatchWeight = 0;
+        fishConfig.speedAdvantageCatchWeight = 0;
+        fishConfig.wanderWeight = 0;
+        fishConfig.huntRadius = 100;
+        fishConfig.maxHuntCandidatesPerAttempt = 3; // far fewer than the cluster below
+
+        GeneticsConfig geneticsConfig = new GeneticsConfig();
+
+        FishPopulation fish = new FishPopulation(64);
+        int predator = fish.spawn(100, 100, 10.0, apexPredatorGenome());
+        long predatorId = fish.fishId(predator);
+        for (int i = 0; i < 50; i++) {
+            fish.spawn(100 + (i % 10), 100 + (i / 10), 10.0, helplessPreyGenome()); // a dense cluster, all well within huntRadius
+        }
+        int countBefore = fish.count();
+
+        FishSystem system = new FishSystem(WORLD_SIZE, WORLD_SIZE, fishConfig);
+        system.step(fish, algae, algaeConfig, environment, fishConfig, geneticsConfig, new BrainConfig(), new Rng(1), 1.0 / 30.0, 1);
+
+        assertEquals(countBefore - 1, fish.count(), "the predator should still land exactly one kill despite the cap");
+        double predatorEnergyAfter = -1;
+        for (int i = 0; i < fish.count(); i++) {
+            if (fish.fishId(i) == predatorId) {
+                predatorEnergyAfter = fish.energy(i);
+                break;
+            }
+        }
+        assertTrue(predatorEnergyAfter > 10.0, "the predator should have gained energy from the kill: " + predatorEnergyAfter);
+    }
 }

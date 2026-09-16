@@ -26,6 +26,8 @@ interface AppActions {
 
     void toggleSpatialGridOverlay();
 
+    void toggleProfilerOverlay();
+
     void toggleHideUi();
 
     void takeScreenshot();

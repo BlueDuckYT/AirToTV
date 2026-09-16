@@ -68,4 +68,34 @@ class RngTest {
             assertTrue(v >= 0 && v < 10, "nextInt(10) out of range: " + v);
         }
     }
+
+    /** SPEC.md §9: save/load must persist RNG state so a resumed run continues identically. */
+    @Test
+    void capturedStateRestoresTheExactSameFutureSequence() {
+        Rng original = new Rng(1234);
+        for (int i = 0; i < 50; i++) {
+            original.nextDouble(); // advance partway through the stream first
+        }
+
+        Rng.RngState captured = original.captureState();
+        Rng restored = Rng.fromState(captured);
+
+        for (int i = 0; i < 200; i++) {
+            assertEquals(original.nextLong(), restored.nextLong());
+            assertEquals(original.nextDouble(), restored.nextDouble());
+            assertEquals(original.nextGaussian(), restored.nextGaussian());
+        }
+    }
+
+    /** A save/load boundary landing between a Box-Muller pair must not lose the cached spare value. */
+    @Test
+    void capturedStateRestoresAPendingSpareGaussianExactly() {
+        Rng original = new Rng(55);
+        double firstOfPair = original.nextGaussian(); // consumes two doubles, caches a spare
+
+        Rng.RngState captured = original.captureState();
+        Rng restored = Rng.fromState(captured);
+
+        assertEquals(original.nextGaussian(), restored.nextGaussian(), "the cached spare should survive a save/load round-trip");
+    }
 }

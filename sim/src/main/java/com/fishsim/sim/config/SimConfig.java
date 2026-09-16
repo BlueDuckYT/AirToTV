@@ -32,12 +32,21 @@ public final class SimConfig {
     /** Ring-buffer capacity for {@code PopulationHistory}; older samples are dropped once full. */
     public int historyMaxSamples = 3000;
 
+    /**
+     * SPEC.md §9 "autosave option at intervals": how often (ticks) a launcher with a known output
+     * location should call {@code World.save(...)}. {@code World} itself has no filesystem
+     * awareness (SPEC.md §3.1) and doesn't act on this directly — {@code HeadlessRunner} is what
+     * actually autosaves, using this as its interval. {@code 0} disables autosaving.
+     */
+    public long autosaveIntervalTicks = 0;
+
     public AlgaeConfig algae = new AlgaeConfig();
     public FishConfig fish = new FishConfig();
     public GeneticsConfig genetics = new GeneticsConfig();
     public EnvironmentConfig environment = new EnvironmentConfig();
     public SpeciesConfig species = new SpeciesConfig();
     public BrainConfig brain = new BrainConfig();
+    public EventsConfig events = new EventsConfig();
 
     public void validate() {
         if (tickRate <= 0) {
@@ -56,11 +65,15 @@ public final class SimConfig {
         if (historyMaxSamples <= 0) {
             throw new IllegalArgumentException("historyMaxSamples must be positive, was " + historyMaxSamples);
         }
+        if (autosaveIntervalTicks < 0) {
+            throw new IllegalArgumentException("autosaveIntervalTicks must not be negative, was " + autosaveIntervalTicks);
+        }
         algae.validate();
         fish.validate();
         genetics.validate();
         environment.validate();
         species.validate();
         brain.validate();
+        events.validate();
     }
 }

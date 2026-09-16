@@ -557,3 +557,130 @@ exactly `x`. It doesn't, bit-for-bit: `0.25324586f` vs `0.2532458f` — floating
 and addition aren't exactly associative/distributive, so the blend's rounding differs from the
 identity's. Fixed with a `1e-5f` delta. Same category of lesson as `Genome`'s own crossover tests
 already knew to apply.
+
+## Milestone 10
+
+**Replaced `SplittableRandom` with a hand-implemented SplitMix64, specifically to unblock
+SPEC.md §9's save/load requirement.** SPEC.md §11 requires "identical seed + config -> identical
+state hash after N ticks, including across save/load" — not achievable at all with
+`SplittableRandom`, which exposes no public way to read or restore its internal state (Milestone
+8/9's `WorldSnapshot` explicitly punted on this for exactly that reason). The replacement reuses
+`World.mix()`'s existing SplitMix64 finalizer constants rather than inventing a new algorithm,
+and — critically, since this is the single highest-blast-radius change possible in this codebase,
+touching every RNG draw in every subsystem — every call site's method signatures were kept
+byte-for-byte identical (`nextInt`, `nextDouble`, `nextGaussian`, `split`, ...), so zero production
+call sites needed to change. Verified empirically before proceeding further: the full pre-existing
+`sim:test` suite (124 tests at the time, including `WorldSelectionTest`'s statistical
+large-bodies-win result, which a different RNG algorithm *could* plausibly have flipped) passed
+unmodified on the first run after the swap.
+
+**`Rng.split()` reseeds a child from one raw draw of the parent stream, not `SplittableRandom`'s
+own per-stream-gamma technique.** The "real" SplitMix64 splitting algorithm (as `SplittableRandom`
+implements it) gives each split stream its own odd increment constant (`gamma`), guaranteeing two
+streams trace entirely different orbits through the 64-bit state space. This implementation's
+`split()` instead gives the child a fresh starting *seed* but the *same* fixed increment as every
+other stream — simpler to implement correctly, at the cost of a theoretical (not practical)
+overlap risk: two streams sharing an increment could in principle visit the same state at some
+point within the shared 2^64-period sequence. For any realistic run (drawing on the order of
+10^8-10^9 values per stream), the collision probability is around 10^-11 — negligible next to
+everything else already limiting this simulation's precision (floating point, tuning constants
+chosen by feel). Accepted as a pragmatic simplification for a non-cryptographic simulation RNG,
+not treated as a latent correctness bug.
+
+**Save/load's determinism test failed on the first attempt — a genuine bug, not a tooling issue —
+because `wanderAngle` (each fish's persistent steering heading) was missing from the saved fish
+record.** Every *point-in-time* check (positions, energy, species, algae totals immediately after
+a save/load round-trip) passed on the first try, which made the actual failure — comparing
+`stateHash()` after 150 *more* ticks post-load against never having saved at all — initially
+puzzling: if the saved values were all correct, why would the future diverge? The answer:
+`stepOneFish` computes each tick's wander force from `fish.wanderAngle(i) + noise`, so a wrong
+*starting* angle after restore (silently defaulted to `0` by `spawn()`) propagates into every future
+tick's movement, energy, and hence `stateHash` fold — even though the RNG sequence itself was
+already being restored correctly (same number of `nextGaussian()` draws either way; the *use* of
+the result differed, not the count). Fixed by adding `wanderAngle` to `WorldSave.FishRecord`
+(and, while already touching this exact class of bug, backfilled the same missing field into
+Milestone 8's `WorldSnapshot.FishRecord` too — a smaller, quieter version of the identical gap,
+consistent with that feature's already-documented "not full fidelity" scope, but a one-line fix
+worth taking for free once found). The general lesson, on top of the RNG-sequence-sensitivity
+lessons from Milestones 6/7/9: full-fidelity state capture needs to ask not just "does the RNG
+replay identically" but "does *every* piece of per-entity persistent state that future ticks read
+get restored," and the only reliable way to find a gap is exactly what SPEC.md §11 asks for — a
+test that continues simulating *after* the restore and compares final results, not just the
+restored snapshot itself.
+
+**A disaster destroys fish/algae energy in its region outright rather than routing it to
+detritus.** Every other death path in this codebase (starvation, old age, predation) returns some
+fraction of the dying fish's value to the algae grid as corpse/detritus (SPEC.md §4.2). A disaster
+deliberately doesn't: "a disaster that wipes a region" (SPEC.md §4.9) is meant to read as a sudden,
+dramatic loss, and routing its energy back into the very cells it just wiped would undercut that —
+also simpler to implement (`AlgaeGrid.setEnergyAt(..., 0)`, the same escape hatch `WorldSnapshot`/
+`WorldSave` restore already use, rather than needing disasters to know about `corpseReturnFraction`
+and the rest of the detritus-return formula). Still consistent with SPEC.md §11's "no energy
+created from nothing" — destroying energy is always allowed; only creating it isn't.
+
+**The profiler adds zero parameters to `FishSystem.step()`/`World.step()` — both already have
+long, frequently-changing signatures (Milestone 9 added `BrainConfig`+`tick` there, touching 23
+existing test call sites).** `FishSystem` instead gets a second constructor overload taking a
+`TickProfiler`, with the original single-`FishConfig` constructor delegating to it with a
+fresh instance — every pre-Milestone-10 `new FishSystem(...)` call site (23 of them, across
+`World` and four test files) kept compiling and behaving identically without modification. `World`
+constructs one `TickProfiler`, passes it into `FishSystem`'s constructor once, and both classes
+record their own phases into the same shared instance. Chosen specifically to avoid a fourth round
+of touching the same ~20 call sites this milestone alone already threatened (RNG swap, save/load,
+events, and the profiler all landed in the same pass) — a deliberate case of designing the
+lowest-churn integration point rather than the most "natural" one (a `step()` parameter would have
+been more discoverable, but at a real, avoidable cost).
+
+**The profiler overlay is a text readout (`core`'s HUD, toggled with F6), not a graphical bar
+chart.** Same reasoning as Milestone 8's UI-verification entry: this session's screen-capture
+tooling risks capturing unrelated windows, so building a fancier graphical widget that can't be
+visually verified wasn't worth the extra `ChartWidget` subclass it would need. A monospaced list of
+`phase: X.XXXms` lines, drawn with the same `BitmapFont` the rest of the HUD already uses, is fully
+adequate for "showing time spent" (SPEC.md §10's literal ask) and — unlike a bar chart whose scale
+would need tuning — never needs recalibrating as timings change across milestones.
+
+**The profiler immediately found a real, severe cost, and fixing it was a dramatic, measured win —
+not a speculative "future work" item.** A 20,000-tick headless run at population cap (~4,724 fish)
+showed `predation` costing 168ms/tick — ~87% of the entire per-tick budget, and consistent with
+(but far worse than) Milestone 3's already-documented "dense fish clustering degrades spatial-hash
+query performance" concern, which specifically named "capping candidates considered per query" as
+an option worth trying "for Milestone 10's dedicated performance pass." With actual numbers in
+hand instead of a hunch, that's exactly what got built: `fish.maxHuntCandidatesPerAttempt`
+(default `24`) caps how many candidates `attemptAttack`'s post-query loop examines for detection
+chance, even when the spatial-hash query itself returns far more. A follow-up 10,000-tick run at a
+comparable population (4,175 fish) measured `predation` at **2.5ms/tick** — a ~67x reduction —
+and overall throughput went from 12 to **538 ticks/sec**. `WorldDeterminismTest`/`WorldSaveTest`
+still pass (the cap is deterministic — same candidates examined for the same population state
+every time, no RNG involved in *which* candidates get dropped, only in whether the examined ones
+succeed) and the full `sim:test` suite passed unmodified, since every existing predation test uses
+population counts far below any reasonable cap value.
+
+*Why this worked better than expected*: the cap doesn't reduce `SpatialHash.queryRadius`'s own
+bucket-traversal cost (deliberately left untouched — SPEC.md §11 requires it stay "exactly the
+same results as a brute-force check," a guarantee not worth risking for this fix, see below) — only
+the *post-query* processing. The scale of the win suggests `detectionChance`'s per-candidate cost
+(a `BiomeMap` lookup plus hue-distance math, called once per candidate in the unfiltered list) was
+the actual dominant cost, not the query's own distance-filtering loop — worth confirming with
+finer-grained profiling if this is revisited, but not necessary to capture the win here.
+
+*Candidates are examined in spatial-hash traversal order, not sorted by distance/detectability* —
+a hunting fish in a dense cluster might not find the single most detectable prey in range, only
+*a* detectable one among the first `maxHuntCandidatesPerAttempt` examined. An accepted, documented
+tradeoff (SPEC.md §13: "prefer simple, readable solutions"), not a silent behavior change — see
+`FishConfig.maxHuntCandidatesPerAttempt`'s own doc comment.
+
+**`SpatialHash.queryRadius` itself was deliberately left unmodified, even though its own
+bucket-traversal cost is still uncapped.** SPEC.md §11 requires "spatial hash queries return
+exactly the same results as a brute-force check on random data" as a tested invariant
+(`SpatialHashTest`), and `queryRadius` is shared by *every* spatial query in the system —
+separation, predation, mate search, brain inputs, schooling cohesion — not just predation. Adding
+an early-exit cap there would change that shared contract for all of them at once, in ways this
+pass didn't have time to reason through and test individually (e.g. capped separation would become
+order-dependent in dense clusters, weakening the "soft personal space" force unevenly). Capping
+only `attemptAttack`'s own post-query loop — predation-specific, not touching the shared primitive
+— was the properly-scoped fix; still a real 67x win despite being the more conservative choice.
+
+**Other known perf debt (Milestone 9's brain-mode per-evaluation `float[]` allocations, and
+whether `SpatialHash`'s own bucket-scan cost is still significant now that predation's downstream
+cost is fixed) stays open** — the profiler is now in place to point at it precisely whenever it's
+tackled, rather than needing to be re-built from scratch.

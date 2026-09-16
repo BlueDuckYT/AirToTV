@@ -66,6 +66,9 @@ final class AppInputProcessor extends InputAdapter {
             case Input.Keys.F4:
                 actions.toggleSpatialGridOverlay();
                 return true;
+            case Input.Keys.F6:
+                actions.toggleProfilerOverlay();
+                return true;
             case Input.Keys.TAB:
                 actions.toggleHideUi();
                 return true;

@@ -79,6 +79,19 @@ public final class FishConfig {
     /** How far (world units) a fish scans for prey to attack. */
     public double huntRadius = 40.0;
 
+    /**
+     * Performance cap (SPEC.md §10, Milestone 10): at most this many candidates from a hunt's
+     * spatial-hash query are examined for detection chance, even if more are in range. Without
+     * this, a densely-clustered population (SPEC.md §11's population-cap scenarios routinely
+     * produce this — see docs/DECISIONS.md) makes every hunting fish's attack attempt cost
+     * proportional to local density, and profiling (SPEC.md §10) showed predation dominating
+     * per-tick cost by a wide margin at high population. Candidates are examined in
+     * spatial-hash traversal order, not sorted by distance/detectability, so capping means a
+     * hunting fish in a dense cluster might not find the single *most* detectable prey in
+     * range — an accepted tradeoff, not a bug (see docs/DECISIONS.md).
+     */
+    public int maxHuntCandidatesPerAttempt = 24;
+
     /** Base per-tick chance of noticing a prey candidate, before contrast/preference/distance adjust it. */
     public double baseDetectionChance = 0.1;
 
@@ -186,6 +199,7 @@ public final class FishConfig {
         requireNonNegative("fish.temperatureToleranceCostCoefficient", temperatureToleranceCostCoefficient);
         requireRange01("fish.minCarnivoryToHunt", minCarnivoryToHunt);
         requirePositive("fish.huntRadius", huntRadius);
+        requirePositive("fish.maxHuntCandidatesPerAttempt", maxHuntCandidatesPerAttempt);
         requireNonNegative("fish.baseDetectionChance", baseDetectionChance);
         requireNonNegative("fish.contrastDetectionWeight", contrastDetectionWeight);
         requireNonNegative("fish.preferenceDetectionWeight", preferenceDetectionWeight);

@@ -12,8 +12,8 @@ import java.util.List;
  * World#restoreSnapshot(WorldSnapshot)}.
  *
  * Deliberately <b>not</b> a full deterministic checkpoint: it captures fish (position, velocity,
- * energy, age, genome, lineage, species, and — Milestone 9 — neural brain weights, if any) and the
- * algae grid, but not the RNG's internal state
+ * wander heading, energy, age, genome, lineage, species, and — Milestone 9 — neural brain
+ * weights, if any) and the algae grid, but not the RNG's internal state
  * ({@code java.util.SplittableRandom} exposes no way to read or restore it) or each fish's
  * cumulative {@code fishId} identity (restored fish get fresh ids from {@code FishPopulation}'s
  * own counter). Restoring rewinds what a viewer sees and lets the simulation continue from there,
@@ -27,6 +27,7 @@ public final class WorldSnapshot {
         final double y;
         final double vx;
         final double vy;
+        final double wanderAngle;
         final double energy;
         final long age;
         final Genome genome;
@@ -39,13 +40,14 @@ public final class WorldSnapshot {
         final int childrenCount;
         final NeuralBrain brain;
 
-        FishRecord(double x, double y, double vx, double vy, double energy, long age, Genome genome,
+        FishRecord(double x, double y, double vx, double vy, double wanderAngle, double energy, long age, Genome genome,
                    long parentAId, long parentBId, int generation, int speciesId, int birthSpeciesId,
                    int killCount, int childrenCount, NeuralBrain brain) {
             this.x = x;
             this.y = y;
             this.vx = vx;
             this.vy = vy;
+            this.wanderAngle = wanderAngle;
             this.energy = energy;
             this.age = age;
             this.genome = genome;

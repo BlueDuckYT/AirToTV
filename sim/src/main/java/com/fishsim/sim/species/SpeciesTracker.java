@@ -40,6 +40,11 @@ public final class SpeciesTracker {
         recluster(tick, fish, config);
     }
 
+    /** Whether the very first clustering pass has happened yet — save/load (SPEC.md §9) needs this to reproduce {@link #maybeRecluster}'s exact future timing after a restore. */
+    public boolean hasReclustered() {
+        return hasReclustered;
+    }
+
     private void recluster(long tick, FishPopulation fish, SpeciesConfig config) {
         int geneCount = GeneRegistry.STANDARD.size();
         List<double[]> genomeSum = new ArrayList<>(allSpecies.size());
@@ -147,5 +152,22 @@ public final class SpeciesTracker {
 
     public List<SpeciesEvent> events() {
         return Collections.unmodifiableList(events);
+    }
+
+    /**
+     * Replaces all tracked state with previously captured values (SPEC.md §9 save/load —
+     * "species history" is explicitly part of "full world state"). The caller is responsible for
+     * producing valid {@link Species}/{@link SpeciesEvent} instances; a save/load implementation
+     * outside this package can do that via Gson deserializing them directly (both are plain data
+     * with no invariants beyond their fields, so bypassing their package-private constructors via
+     * reflection — Gson's standard behavior for a type with no accessible no-arg constructor — is
+     * safe here), without this package needing to expose a public reconstruction API of its own.
+     */
+    public void restoreFrom(List<Species> species, List<SpeciesEvent> restoredEvents, boolean hasReclusteredBefore) {
+        allSpecies.clear();
+        allSpecies.addAll(species);
+        events.clear();
+        events.addAll(restoredEvents);
+        hasReclustered = hasReclusteredBefore;
     }
 }

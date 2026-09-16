@@ -10,6 +10,8 @@ import com.fishsim.sim.environment.Environment;
 import com.fishsim.sim.genetics.GeneRegistry;
 import com.fishsim.sim.genetics.GeneticDistance;
 import com.fishsim.sim.genetics.Genome;
+import com.fishsim.sim.profiling.Phase;
+import com.fishsim.sim.profiling.TickProfiler;
 import com.fishsim.sim.rng.Rng;
 import com.fishsim.sim.spatial.IntList;
 import com.fishsim.sim.spatial.SpatialHash;
@@ -40,6 +42,7 @@ public final class FishSystem {
     private final double worldHeight;
     private final SpatialHash spatialHash;
     private final IntList neighborBuffer = new IntList();
+    private final TickProfiler profiler;
 
     // Reused instead of allocating a tuple/array to return (targetCellX, targetCellY) from
     // findBestFoodCell each fish, every tick.
@@ -47,9 +50,15 @@ public final class FishSystem {
     private int bestFoodCellY;
 
     public FishSystem(double worldWidth, double worldHeight, FishConfig config) {
+        this(worldWidth, worldHeight, config, new TickProfiler());
+    }
+
+    /** @param profiler shared with {@code World} (SPEC.md §10) so one profiler overlay can show every phase together — see {@link TickProfiler}'s class doc. */
+    public FishSystem(double worldWidth, double worldHeight, FishConfig config, TickProfiler profiler) {
         this.worldWidth = worldWidth;
         this.worldHeight = worldHeight;
         this.spatialHash = new SpatialHash(worldWidth, worldHeight, config.spatialCellSize);
+        this.profiler = profiler;
     }
 
     public void step(FishPopulation fish, AlgaeGrid algae, AlgaeConfig algaeConfig, Environment environment,
@@ -61,14 +70,18 @@ public final class FishSystem {
         // Backward iteration lets a death swap-remove the current slot safely: the fish swapped
         // into slot i (from the current last-alive slot) is always one we've already visited
         // this tick, so nothing is skipped or double-processed.
+        long t0 = System.nanoTime();
         for (int i = fish.count() - 1; i >= 0; i--) {
             stepOneFish(i, fish, algae, algaeConfig, environment, config, brainConfig, rng, tickSeconds, senseCellRadius, tick);
         }
+        profiler.record(Phase.FISH_MOVEMENT, System.nanoTime() - t0);
 
         // Separate pass, over the post-death population only: a fish that died this tick can't
         // reproduce, and newborns (appended past the pre-reproduction count) don't reproduce
         // again in the same tick they're born.
+        t0 = System.nanoTime();
         reproduce(fish, algae, environment, config, geneticsConfig, brainConfig, senseCellRadius, tick, rng);
+        profiler.record(Phase.REPRODUCTION, System.nanoTime() - t0);
 
         // Predation (SPEC.md §4.8): a third pass, over the post-reproduction population, so
         // newborns are immediately eligible as both predator and prey (no special-casing).
@@ -77,12 +90,14 @@ public final class FishSystem {
         // which the simple backward-iteration trick doesn't cover once removal depends on
         // *another* fish's index rather than your own) — a dedicated cleanup pass afterward
         // removes every negative-energy fish exactly like any other death.
+        t0 = System.nanoTime();
         predate(fish, algae, algaeConfig, environment, config, brainConfig, senseCellRadius, tick, rng);
         for (int i = fish.count() - 1; i >= 0; i--) {
             if (fish.energy(i) <= 0) {
                 fish.remove(i);
             }
         }
+        profiler.record(Phase.PREDATION, System.nanoTime() - t0);
     }
 
     /**
@@ -274,7 +289,9 @@ public final class FishSystem {
 
         int bestPrey = -1;
         double bestDetection = 0;
-        for (int n = 0; n < neighborBuffer.size(); n++) {
+        // Performance cap (SPEC.md §10) — see FishConfig.maxHuntCandidatesPerAttempt's doc.
+        int examineCount = Math.min(neighborBuffer.size(), config.maxHuntCandidatesPerAttempt);
+        for (int n = 0; n < examineCount; n++) {
             int candidate = neighborBuffer.get(n);
             if (candidate == predator || fish.energy(candidate) <= 0) {
                 continue;

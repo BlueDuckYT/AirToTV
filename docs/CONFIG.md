@@ -13,6 +13,7 @@ to the defaults below. `configs/default.json` is the baseline preset.
 | `maxTicksPerFrame` | int | `10` | Safety cap on how many ticks a single real-time frame will simulate, so a stalled frame (GC pause, debugger breakpoint) can't spiral into simulating forever trying to catch up. Does not apply to `MAX` speed mode, which is time-budgeted instead (see `docs/ARCHITECTURE.md`). |
 | `historySampleIntervalTicks` | long | `20` | How often (ticks) `World`'s in-memory `PopulationHistory` samples for the live population/trait graphs (SPEC.md §7.3, Milestone 8). |
 | `historyMaxSamples` | int | `3000` | Ring-buffer capacity for `PopulationHistory`; older samples are dropped once full, so memory stays bounded regardless of run length. |
+| `autosaveIntervalTicks` | long | `0` | SPEC.md §9 "autosave option at intervals" — how often (ticks) `HeadlessRunner` writes `autosave.json` into `--out`. `0` disables it. `World` itself has no filesystem awareness (SPEC.md §3.1) and doesn't act on this directly. |
 
 ## `algae` (SPEC.md §4.2)
 
@@ -55,6 +56,7 @@ uniform across all fish.
 | `fish.temperatureToleranceCostCoefficient` | double | `0.0005` | Energy/tick per unit of `temperatureTolerance` — that gene's constant maintenance cost, charged even exactly at the optimum. |
 | `fish.minCarnivoryToHunt` | double | `0.1` | Fish with `dietPosition` below this never attempt to hunt (SPEC.md §4.8). |
 | `fish.huntRadius` | double | `40.0` | How far (world units) a fish scans for prey to attack. |
+| `fish.maxHuntCandidatesPerAttempt` | int | `24` | Performance cap (SPEC.md §10, Milestone 10): at most this many candidates from a hunt's spatial-hash query are examined, even if more are in range — profiling found predation dominating per-tick cost at high population (see `docs/DECISIONS.md`). |
 | `fish.baseDetectionChance` | double | `0.1` | Base per-tick chance of noticing a prey candidate, before contrast/preference/distance adjust it. |
 | `fish.contrastDetectionWeight` | double | `1.2` | Detection chance added per unit of hue contrast (0..0.5) between prey and the local biome background (camouflage). |
 | `fish.preferenceDetectionWeight` | double | `0.5` | Detection chance added when prey hue exactly matches the predator's `preyColorPreference` gene, tapering to 0 at maximum hue distance. |
@@ -147,6 +149,34 @@ for what each mode actually does and `configs/neural-brains.json` for a ready-to
 | `brain.mateGateThreshold` | float | `0.0` | The "mate readiness" output must exceed this for a brain-enabled fish to attempt sexual mate-seeking this tick. |
 | `brain.schoolingCohesionWeight` | double | `40.0` | Steering weight for the schooling-cohesion force (pull toward nearby same-species neighbors), scaled by the "schooling urge" output. `NEURAL`/`HYBRID` only — Stage 1 steering has no cohesion force (see `docs/DECISIONS.md`). |
 | `brain.oscillatorPeriodTicks` | long | `300` | Ticks per full cycle of the internal-oscillator input (SPEC.md §4.6: "an internal oscillator"). |
+
+## `events` (SPEC.md §4.9, Milestone 10)
+
+Environmental events. Everything defaults to disabled/empty, so a config that never mentions
+`events` behaves exactly as before this existed. See `docs/ARCHITECTURE.md` for how seasons,
+climate shift, and scripted events actually reach `Environment`/`AlgaeGrid`.
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `events.seasonsEnabled` | boolean | `false` | Cyclic modulation of temperature and food growth — a "year." |
+| `events.seasonPeriodTicks` | long | `9000` | Ticks per full season cycle. |
+| `events.seasonTemperatureAmplitude` | double | `5.0` | +/- degrees around each biome's own base temperature, at the seasonal cycle's peak. |
+| `events.seasonGrowthAmplitude` | double | `0.3` | +/- fraction around 1.0x food growth, at the seasonal cycle's peak. |
+| `events.climateShiftPerTick` | double | `0.0` | Degrees/tick, applied cumulatively for the whole run — gradual climate shift. `0` disables it. |
+| `events.scriptedEvents` | list of scripted event | `[]` | Food booms/crashes and disasters, each firing at its own `triggerTick`. See the sub-table below. |
+
+Each entry in `events.scriptedEvents`:
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `id` | string | `""` | Referenced by nothing else; useful for debugging/event-log messages. |
+| `type` | `FOOD_BOOM`/`FOOD_CRASH`/`DISASTER` | `FOOD_BOOM` | `FOOD_BOOM`/`FOOD_CRASH` multiply algae growth for a duration; `DISASTER` is instantaneous — it directly kills fish and/or clears algae within a region. |
+| `triggerTick` | long | — (required) | The tick this event fires. |
+| `durationTicks` | long | `0` | `FOOD_BOOM`/`FOOD_CRASH` only; must be positive for those types. Ignored for `DISASTER`. |
+| `growthMultiplier` | double | `1.0` | `FOOD_BOOM`/`FOOD_CRASH` only: algae growth multiplier while active (e.g. `2.0` = a boom, `0.2` = a crash). |
+| `minX`/`minY`/`maxX`/`maxY` | double | — (required for `DISASTER`) | The affected rectangle. |
+| `killFish` | boolean | `true` | `DISASTER` only. |
+| `clearAlgae` | boolean | `true` | `DISASTER` only. |
 
 ## Example
 

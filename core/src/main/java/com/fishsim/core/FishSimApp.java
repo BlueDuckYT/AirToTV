@@ -14,6 +14,7 @@ import com.fishsim.sim.config.ConfigLoader;
 import com.fishsim.sim.config.SimConfig;
 import com.fishsim.sim.fish.FishPopulation;
 import com.fishsim.sim.genetics.Genome;
+import com.fishsim.sim.profiling.Phase;
 import com.fishsim.sim.time.FixedTimestepAccumulator;
 import com.fishsim.sim.world.World;
 import com.fishsim.sim.world.WorldSnapshot;
@@ -121,6 +122,7 @@ public class FishSimApp extends ApplicationAdapter implements AppActions {
         cameraController.update(delta, followTarget, viewState.cinematic);
         int ticksRunThisFrame = stepSimulation(delta);
 
+        long renderStart = System.nanoTime();
         ScreenUtils.clear(0.05f, 0.08f, 0.12f, 1f);
         environmentRenderer.render(worldCamera, world.getEnvironment(), world.getConfig().worldWidth, world.getConfig().worldHeight);
         if (viewState.showFoodDensity) {
@@ -144,6 +146,7 @@ public class FishSimApp extends ApplicationAdapter implements AppActions {
             mainUi.getStage().act(delta);
             mainUi.getStage().draw();
         }
+        world.getProfiler().record(Phase.RENDERING, System.nanoTime() - renderStart);
 
         if (viewState.recording) {
             screenshotUtil.captureRecordingFrame();
@@ -202,9 +205,21 @@ public class FishSimApp extends ApplicationAdapter implements AppActions {
             viewState.recording ? "   [RECORDING]" : "");
         font.draw(batch, status, 10, Gdx.graphics.getHeight() - 10);
         font.draw(batch, "Space=pause .=step 1/2/3/4=speed M=max click=select F=follow C=cinematic O=color-mode "
-                + "F1-F4=overlays Tab=hide-UI F12=screenshot F11=record F5/F9=snapshot Del=kill",
+                + "F1-F4=overlays F6=profiler Tab=hide-UI F12=screenshot F11=record F5/F9=snapshot Del=kill",
             10, 26);
+        if (viewState.showProfiler) {
+            drawProfilerOverlay();
+        }
         batch.end();
+    }
+
+    /** SPEC.md §10: "a lightweight profiler overlay showing time spent in sensing, behavior, physics, ecology, speciation, and rendering." A text readout, not a graphical one — see docs/DECISIONS.md. */
+    private void drawProfilerOverlay() {
+        float y = Gdx.graphics.getHeight() - 30;
+        for (Phase phase : Phase.values()) {
+            font.draw(batch, String.format("%-14s %.3fms", phase.name().toLowerCase(), world.getProfiler().averageMillis(phase)), 10, y);
+            y -= 16;
+        }
     }
 
     private int findFishIndex(long fishId) {
@@ -278,6 +293,11 @@ public class FishSimApp extends ApplicationAdapter implements AppActions {
     @Override
     public void toggleSpatialGridOverlay() {
         viewState.showSpatialGrid = !viewState.showSpatialGrid;
+    }
+
+    @Override
+    public void toggleProfilerOverlay() {
+        viewState.showProfiler = !viewState.showProfiler;
     }
 
     @Override

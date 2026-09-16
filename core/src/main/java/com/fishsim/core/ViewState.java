@@ -28,6 +28,9 @@ final class ViewState {
     boolean cinematic = false;
     boolean recording = false;
 
+    /** SPEC.md §10: "a lightweight profiler overlay showing time spent in sensing, behavior, physics, ecology, speciation, and rendering." */
+    boolean showProfiler = false;
+
     /** Which species the phylogenetic tree panel highlights; independent of fish selection. */
     int selectedSpeciesId = -1;
 

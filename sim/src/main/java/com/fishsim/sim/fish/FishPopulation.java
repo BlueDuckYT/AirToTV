@@ -263,6 +263,21 @@ public final class FishPopulation {
         return fishId[i];
     }
 
+    /** Save/load only (SPEC.md §9): overrides the id a normal {@link #spawn} would have assigned, so a restored fish keeps its original identity. */
+    public void setFishId(int i, long value) {
+        fishId[i] = value;
+    }
+
+    /** The id the next {@link #spawn} call will assign. */
+    public long nextFishId() {
+        return nextFishId;
+    }
+
+    /** Save/load only (SPEC.md §9): must be set to at least one past the highest restored {@link #fishId}, so newly-born fish after a load never collide with a restored one. */
+    public void setNextFishId(long value) {
+        nextFishId = value;
+    }
+
     public long parentAId(int i) {
         return parentAId[i];
     }

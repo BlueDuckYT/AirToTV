@@ -10,13 +10,16 @@ final class CliArgs {
     final long ticks;
     final Path outDir;
     final long statsIntervalTicks;
+    /** SPEC.md §9: resume from a previous {@code World.save(...)} instead of building a fresh world from {@link #configPath}. */
+    final Path loadPath;
 
-    private CliArgs(Path configPath, Long seedOverride, long ticks, Path outDir, long statsIntervalTicks) {
+    private CliArgs(Path configPath, Long seedOverride, long ticks, Path outDir, long statsIntervalTicks, Path loadPath) {
         this.configPath = configPath;
         this.seedOverride = seedOverride;
         this.ticks = ticks;
         this.outDir = outDir;
         this.statsIntervalTicks = statsIntervalTicks;
+        this.loadPath = loadPath;
     }
 
     static CliArgs parse(String[] args) {
@@ -25,6 +28,7 @@ final class CliArgs {
         long ticks = 1000;
         Path outDir = null;
         Long statsIntervalTicks = null;
+        Path loadPath = null;
 
         for (int i = 0; i < args.length; i++) {
             String arg = args[i];
@@ -44,9 +48,12 @@ final class CliArgs {
                 case "--stats-interval":
                     statsIntervalTicks = Long.parseLong(requireValue(args, ++i, arg));
                     break;
+                case "--load":
+                    loadPath = Path.of(requireValue(args, ++i, arg));
+                    break;
                 default:
                     throw new IllegalArgumentException("Unknown argument: " + arg
-                        + " (expected --config, --seed, --ticks, --out, --stats-interval)");
+                        + " (expected --config, --seed, --ticks, --out, --stats-interval, --load)");
             }
         }
 
@@ -63,8 +70,11 @@ final class CliArgs {
         if (statsIntervalTicks <= 0) {
             throw new IllegalArgumentException("--stats-interval must be positive, was " + statsIntervalTicks);
         }
+        if (loadPath != null && seedOverride != null) {
+            throw new IllegalArgumentException("--seed has no effect with --load (the save's own RNG state is authoritative)");
+        }
 
-        return new CliArgs(configPath, seedOverride, ticks, outDir, statsIntervalTicks);
+        return new CliArgs(configPath, seedOverride, ticks, outDir, statsIntervalTicks, loadPath);
     }
 
     private static String requireValue(String[] args, int index, String flag) {

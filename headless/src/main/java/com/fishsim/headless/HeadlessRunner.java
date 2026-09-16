@@ -3,6 +3,7 @@ package com.fishsim.headless;
 import com.fishsim.sim.config.ConfigLoader;
 import com.fishsim.sim.config.SimConfig;
 import com.fishsim.sim.genetics.GeneRegistry;
+import com.fishsim.sim.profiling.Phase;
 import com.fishsim.sim.species.SpeciesEvent;
 import com.fishsim.sim.world.World;
 
@@ -20,18 +21,34 @@ import java.util.List;
  * population/energy snapshot. {@code stats.csv} samples population/food/energy and per-gene
  * means roughly every {@code ticks/500} ticks (override with {@code --stats-interval}).
  * {@code species.json} is the phylogenetic tree (every species ever recorded, alive or extinct);
- * {@code events.log} is one line per notable {@link SpeciesEvent} (new species, extinction).
+ * {@code events.log} is one line per notable {@link SpeciesEvent} (new species, extinction);
+ * {@code environmental-events.log} is the same for scripted food booms/crashes/disasters
+ * (SPEC.md §4.9). {@code save.json} is always written at the end of the run (SPEC.md §9) — resume
+ * it with {@code --load runs/.../save.json} instead of {@code --config}. {@code --load} also
+ * honors {@code config.autosaveIntervalTicks} (from the save's own embedded config) by writing
+ * {@code autosave.json} into {@code --out} at that interval, in case a very long run needs to
+ * recover from an interruption without losing more than one interval's progress.
  */
 public final class HeadlessRunner {
 
     public static void main(String[] args) throws IOException {
         CliArgs cli = CliArgs.parse(args);
 
-        SimConfig config = ConfigLoader.load(cli.configPath);
-        long seed = cli.seedOverride != null ? cli.seedOverride : config.seed;
-        World world = new World(config, seed);
+        World world;
+        SimConfig config;
+        long seed;
+        if (cli.loadPath != null) {
+            world = World.load(cli.loadPath);
+            config = world.getConfig();
+            seed = config.seed; // informational only; the loaded RNG state is what's actually authoritative
+        } else {
+            config = ConfigLoader.load(cli.configPath);
+            seed = cli.seedOverride != null ? cli.seedOverride : config.seed;
+            world = new World(config, seed);
+        }
 
         Files.createDirectories(cli.outDir);
+        Path autosavePath = cli.outDir.resolve("autosave.json");
 
         long startNanos = System.nanoTime();
         try (StatsWriter stats = new StatsWriter(cli.outDir.resolve("stats.csv"), GeneRegistry.STANDARD)) {
@@ -40,6 +57,9 @@ public final class HeadlessRunner {
                 world.step();
                 if (world.getTick() % cli.statsIntervalTicks == 0) {
                     stats.sample(world);
+                }
+                if (config.autosaveIntervalTicks > 0 && world.getTick() % config.autosaveIntervalTicks == 0) {
+                    world.save(autosavePath);
                 }
             }
             if (cli.ticks % cli.statsIntervalTicks != 0) {
@@ -51,15 +71,17 @@ public final class HeadlessRunner {
 
         SpeciesJsonWriter.write(cli.outDir.resolve("species.json"), world.getSpeciesTracker().allSpecies());
         writeEventsLog(cli.outDir.resolve("events.log"), world.getSpeciesTracker().events());
+        writeEventsLog(cli.outDir.resolve("environmental-events.log"), world.getEventScheduler().events());
+        world.save(cli.outDir.resolve("save.json"));
 
         String summary = summarize(cli, config, seed, world, elapsedSeconds, ticksPerSecond);
         Files.writeString(cli.outDir.resolve("summary.txt"), summary);
         System.out.print(summary);
     }
 
-    private static void writeEventsLog(Path path, List<SpeciesEvent> events) throws IOException {
+    private static void writeEventsLog(Path path, List<?> events) throws IOException {
         StringBuilder sb = new StringBuilder();
-        for (SpeciesEvent event : events) {
+        for (Object event : events) {
             sb.append(event).append('\n');
         }
         Files.writeString(path, sb.toString());
@@ -69,7 +91,7 @@ public final class HeadlessRunner {
                                      double elapsedSeconds, double ticksPerSecond) {
         StringBuilder sb = new StringBuilder();
         sb.append("Fish Evolution Simulator -- headless run\n");
-        sb.append(String.format("config:      %s%n", cli.configPath));
+        sb.append(String.format("config:      %s%n", cli.loadPath != null ? cli.loadPath + " (--load)" : cli.configPath));
         sb.append(String.format("seed:        %d%n", seed));
         sb.append(String.format("ticks run:   %d%n", cli.ticks));
         sb.append(String.format("final tick:  %d%n", world.getTick()));
@@ -88,6 +110,14 @@ public final class HeadlessRunner {
         sb.append('\n');
         sb.append(String.format("species alive:   %d (%d ever recorded)%n",
             world.getSpeciesTracker().livingSpeciesCount(), world.getSpeciesTracker().allSpecies().size()));
+        sb.append('\n');
+        sb.append("time per tick (smoothed average, SPEC.md section 10):\n");
+        for (Phase phase : Phase.values()) {
+            if (phase == Phase.RENDERING) {
+                continue; // headless never renders
+            }
+            sb.append(String.format("  %-14s %.3fms%n", phase.name().toLowerCase(), world.getProfiler().averageMillis(phase)));
+        }
         return sb.toString();
     }
 }
