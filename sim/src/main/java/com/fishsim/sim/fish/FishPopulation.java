@@ -1,5 +1,6 @@
 package com.fishsim.sim.fish;
 
+import com.fishsim.sim.brain.NeuralBrain;
 import com.fishsim.sim.genetics.GeneRegistry;
 import com.fishsim.sim.genetics.Genome;
 
@@ -28,6 +29,11 @@ import java.util.Arrays;
  * every other field, but are lost like everything else here once the fish itself dies; the point
  * is showing a living fish's own history, not building a permanent record (that's `species.json`'s
  * job at the species level).
+ *
+ * {@link #brain} (Milestone 9) is {@code null} for every fish unless {@code brain.mode} is
+ * {@code NEURAL} or {@code HYBRID} (SPEC.md §4.6 Stage 2) — {@code World}/{@code FishSystem} only
+ * ever construct one when a brain mode is active, so a steering-only run allocates nothing extra
+ * here and behaves exactly as it did before this array existed.
  */
 public final class FishPopulation {
 
@@ -57,6 +63,7 @@ public final class FishPopulation {
     private int[] birthSpeciesId;
     private int[] killCount;
     private int[] childrenCount;
+    private NeuralBrain[] brain;
 
     private int count;
     private long nextFishId = 0;
@@ -82,6 +89,7 @@ public final class FishPopulation {
         birthSpeciesId = new int[capacity];
         killCount = new int[capacity];
         childrenCount = new int[capacity];
+        brain = new NeuralBrain[capacity];
     }
 
     /**
@@ -120,6 +128,7 @@ public final class FishPopulation {
         this.birthSpeciesId[i] = birthSpeciesId;
         this.killCount[i] = 0;
         this.childrenCount[i] = 0;
+        this.brain[i] = null;
         return i;
     }
 
@@ -146,8 +155,10 @@ public final class FishPopulation {
             birthSpeciesId[i] = birthSpeciesId[last];
             killCount[i] = killCount[last];
             childrenCount[i] = childrenCount[last];
+            brain[i] = brain[last];
         }
-        genome[last] = null; // let the dead slot's genome be garbage collected
+        genome[last] = null; // let the dead slot's genome/brain be garbage collected
+        brain[last] = null;
     }
 
     private void ensureCapacity(int min) {
@@ -174,6 +185,7 @@ public final class FishPopulation {
         birthSpeciesId = Arrays.copyOf(birthSpeciesId, newCapacity);
         killCount = Arrays.copyOf(killCount, newCapacity);
         childrenCount = Arrays.copyOf(childrenCount, newCapacity);
+        brain = Arrays.copyOf(brain, newCapacity);
     }
 
     public int count() {
@@ -298,6 +310,15 @@ public final class FishPopulation {
 
     public void addChildren(int i, int count) {
         childrenCount[i] += count;
+    }
+
+    /** {@code null} unless {@code brain.mode} is {@code NEURAL} or {@code HYBRID} (SPEC.md §4.6 Stage 2, Milestone 9). */
+    public NeuralBrain brain(int i) {
+        return brain[i];
+    }
+
+    public void setBrain(int i, NeuralBrain value) {
+        brain[i] = value;
     }
 
     public double totalEnergy() {

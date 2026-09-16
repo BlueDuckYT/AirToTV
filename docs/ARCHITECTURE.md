@@ -383,3 +383,66 @@ Milestone 8), the temperature overlay (if on), `WorldRenderer` (bounds outline),
 overlay (if on), `FishRenderer`, the vision-cones overlay (if on), then the HUD text and VisUI
 stage on top of everything (skipped entirely in hide-UI mode). `HsvColor` is a small shared
 HSV→RGB helper (LibGDX's `Color` has no built-in HSV) used throughout `core`.
+
+## Neural brains (SPEC.md §4.6 Stage 2, Milestone 9)
+
+`com.fishsim.sim.brain.NeuralBrain`: a small fixed-topology feedforward network (16 inputs, a
+configurable hidden layer, 5 outputs, tanh throughout) whose weights are a flat `float[]`, *not*
+registry `GeneDef`s — SPEC.md §5.1 explicitly separates the two ("genes controlling neural weights
+... live in a separate variable-length section of the genome"). `FishPopulation` carries one
+nullable `NeuralBrain` per fish, parallel to `genome`; it's `null` for every fish unless
+`brain.mode` is `NEURAL` or `HYBRID`, so a steering-only run allocates nothing extra and behaves
+exactly as it did before this field existed — the whole feature is opt-in and additive.
+
+`BrainConfig.mode` (`STEERING`/`NEURAL`/`HYBRID`, SPEC.md §4.6: "the config should allow choosing
+steering, neural, or hybrid") is read at three points in `FishSystem`:
+
+- **`stepOneFish`**: `STEERING` (default) is completely unchanged from pre-Milestone-9 code — the
+  same wander/seek-food/separation forces, same RNG draw sequence, same every existing test still
+  passing unmodified. `NEURAL` skips wander/seek-food entirely and drives movement purely from the
+  brain's `turn`/`thrust` outputs (a heading offset from the current velocity heading, or the
+  wander-angle fallback if not yet moving). `HYBRID` keeps the full steering vector and lets the
+  brain modulate it: a schooling-cohesion force (pull toward the centroid of nearby same-species
+  neighbors, scaled by the "schooling urge" output — a small, self-contained addition; Stage 1
+  steering has no cohesion force of its own to modulate, see `docs/DECISIONS.md`), then a rotation
+  nudge and a magnitude scale from `turn`/`thrust`. Fish-fish separation runs in *every* mode — a
+  physical personal-space constraint (SPEC.md §4.3), not an optional steering choice.
+- **`predate`**: in `NEURAL`/`HYBRID`, a hunting-capable fish's "attack/eat" output must clear
+  `brain.attackGateThreshold` before it even attempts a hunt this tick — an additional behavioral
+  gate on top of the existing `dietPosition >= minCarnivoryToHunt` morphological gate, not a
+  replacement for it.
+- **`reproduce`**: in `NEURAL`/`HYBRID`, a fish that rolled a sexual-reproduction attempt (its own
+  `sexualReproductionTendency` gene) also needs its "mate readiness" output to clear
+  `brain.mateGateThreshold` before `findMate()` is even called.
+
+Every one of those checks short-circuits on `mode == STEERING` before touching the brain at all
+(`brainReady = mode == STEERING || evaluateBrain(...)[k] > threshold`, Java's `||` short-circuit),
+so the default config's RNG draw sequence, and every existing test built against it, is provably
+unaffected — this is the same "gate behind an opt-in mode" pattern used to keep `WorldSelectionTest`
+etc. stable across Milestones 6-7's RNG-sequence-sensitivity lessons (`docs/DECISIONS.md`).
+
+**Inputs** (`FishSystem.evaluateBrain`): direction/distance (normalized by `brain.senseRadius`) to
+the nearest food cell, threat (a fish that could eat this one), prey (a fish this one could eat),
+potential mate (willing + compatible, reusing `findMate()`'s own criteria via two extracted helper
+methods), and same-species neighbor — all gathered from a single `brain.senseRadius` spatial-hash
+query, classified in one pass; plus own energy (relative to `reproductionEnergyThreshold`), local
+temperature (relative to `optimalTemperature`/`temperatureTolerance`), light, depth, age, and an
+internal oscillator (`sin(2π·tick / brain.oscillatorPeriodTicks)`). Evaluated independently (with
+fresh, current-position inputs) from each of the three call sites above rather than cached across
+passes — simpler than reasoning about index churn (swap-remove) and newborns that didn't exist yet
+when an earlier pass ran, at the cost of some redundant computation in `HYBRID` mode.
+
+**Reproduction**: a brain-enabled fish's offspring get a brain the same way they get a genome —
+asexual clone+mutate, or (for a sexual clutch) independent crossover per child +
+mutate — via `NeuralBrain.crossoverWith`/`mutate`, mirroring `Genome`'s own methods exactly.
+`FishSystem.ensureBrain` lazily creates a random brain for any fish that doesn't have one yet
+(via `NeuralBrain.random`), which is how founders actually get their first brain (no special-cased
+founder-brain logic in `World`'s constructor needed) and also makes a live `brain.mode` change
+mid-run (e.g. Milestone 8's World Controls-style live config editing) safe rather than crashing on
+a `null` brain.
+
+Brain weights do *not* factor into `GeneticDistance`, mate compatibility, or species clustering —
+those all stay registry-genome-only (SPEC.md §5.2 explicitly scopes distance "over registry
+genes"). Two fish with wildly different "personalities" (brain weights) but identical registry
+genomes are still fully compatible mates and the same species under the current scheme; see
+`docs/DECISIONS.md`.

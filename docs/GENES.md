@@ -167,6 +167,23 @@ something to loosen until it's green again.
   keeps its latest centroid (overwritten every reclustering pass). A full history would need
   either a snapshot log per species or periodic archiving — not needed until the UI's phylogenetic
   tree (Milestone 8) has something to actually show it with.
+- **Senses are approximated via the existing spatial hash, not SPEC.md §4.5's distinct
+  vision/lateral-line/smell model.** §4.5 describes vision as range + field-of-view-cone with
+  camouflage-dependent detection, a lateral line for 360° movement detection regardless of light,
+  and smell for long-range/low-precision food detection — three qualitatively different senses,
+  each with its own gene set (§5.3's Senses table, none of which are implemented yet). Milestone
+  9's brain inputs (`docs/ARCHITECTURE.md`) instead reuse the single `brain.senseRadius` spatial
+  query already built for other purposes, with no FOV cone, no light-dependence, no
+  camouflage-based detection *chance* the way predation's `detectionChance` has. A real senses
+  model is a natural, still-open follow-up.
+- **No NEAT-style topology evolution.** SPEC.md §4.6 explicitly calls this "a possible later
+  extension" — `brain.hiddenLayerSize` is a fixed config value for the whole run, not itself
+  evolvable, and no genome ever changes its network's shape.
+- **`brain.mode` isn't a live UI toggle yet.** Milestone 8's World Controls panel exposes a few
+  `FishConfig`/`GeneticsConfig` sliders for live editing; `BrainConfig.mode` isn't among them, so
+  switching between steering/neural/hybrid means editing the config JSON and restarting, not a
+  button mid-run (though `FishSystem.ensureBrain`'s lazy brain creation means the *engine* would
+  handle a live mode switch safely if a UI control existed — see `docs/DECISIONS.md`).
 
 ## What Milestone 8 added: procedural rendering finally reads more genes
 
@@ -178,5 +195,21 @@ math. `metabolismRate` also now drives tail fin size, a creative stand-in for SP
 undefined "tail and fin sizes" gene idea rather than adding a new gene just for cosmetics — a fast
 fish looking like it has a bigger tail is a reasonable reading of "faster ... movement" made
 visible. No gene changed *mechanically*; this only changed what already-existing genes look like.
+
+## What Milestone 9 added: neural brains (opt-in, not a registry gene)
+
+`brain.mode: NEURAL`/`HYBRID` (default `STEERING`, SPEC.md §4.6 Stage 2) gives each fish an
+evolvable `NeuralBrain` — but its weights are explicitly **not** registered in `GeneRegistry`
+(SPEC.md §5.1: "genes controlling neural weights ... live in a separate variable-length section
+of the genome"). They mutate and cross over via their own `NeuralBrain.mutate`/`crossoverWith`
+(the same Gaussian-noise-plus-rare-large-mutation and blended-crossover patterns every registry
+gene already uses), inherited alongside the genome at every birth, but they don't show up in the
+gene table above, don't factor into `GeneticDistance`/species clustering/mate compatibility, and
+don't appear in the inspector's genome bars (Milestone 8) — only in `docs/ARCHITECTURE.md`'s
+description of the brain system itself. See that doc for the full input/output list and how each
+mode changes fish behavior, and `docs/DECISIONS.md` for the scoping calls behind it (why
+"schooling urge" needed a small new cohesion force, why senses are approximated via the existing
+spatial hash rather than SPEC.md §4.5's distinct vision-cone/lateral-line/smell model, why brain
+mode isn't yet a live UI toggle).
 
 See `SPEC.md` §5.3 for the full long-term gene list this will keep drawing from.

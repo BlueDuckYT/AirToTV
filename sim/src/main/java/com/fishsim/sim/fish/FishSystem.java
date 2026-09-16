@@ -1,6 +1,8 @@
 package com.fishsim.sim.fish;
 
+import com.fishsim.sim.brain.NeuralBrain;
 import com.fishsim.sim.config.AlgaeConfig;
+import com.fishsim.sim.config.BrainConfig;
 import com.fishsim.sim.config.FishConfig;
 import com.fishsim.sim.config.GeneticsConfig;
 import com.fishsim.sim.ecology.AlgaeGrid;
@@ -13,15 +15,24 @@ import com.fishsim.sim.spatial.IntList;
 import com.fishsim.sim.spatial.SpatialHash;
 
 /**
- * Per-tick fish behavior: steering (still fixed weights — no gene weights them yet), movement
- * physics, energy accounting, eating, aging, death, asexual reproduction, and predation
- * (SPEC.md §4.1, §4.3, §4.4, §4.6 stage 1, §4.7, §4.8). bodyLength and metabolismRate are
- * gene-driven and, as of Milestone 4, each carries both a cost and a modeled benefit (see
- * docs/DECISIONS.md) so selection has a real tradeoff to act on rather than a one-directional
- * pressure. As of Milestone 5, the {@link Environment} (biome, depth gradient, barriers,
- * SPEC.md §4.9) also shapes movement (current, barrier collision) and energy (temperature
- * penalty). As of Milestone 6, "predators are not a separate class" (SPEC.md §4.8): any fish
- * with enough dietPosition can attack any other fish small enough for its mouth.
+ * Per-tick fish behavior: steering, movement physics, energy accounting, eating, aging, death,
+ * reproduction, and predation (SPEC.md §4.1, §4.3, §4.4, §4.6, §4.7, §4.8). bodyLength and
+ * metabolismRate are gene-driven and, as of Milestone 4, each carries both a cost and a modeled
+ * benefit (see docs/DECISIONS.md) so selection has a real tradeoff to act on rather than a
+ * one-directional pressure. As of Milestone 5, the {@link Environment} (biome, depth gradient,
+ * barriers, SPEC.md §4.9) also shapes movement (current, barrier collision) and energy
+ * (temperature penalty). As of Milestone 6, "predators are not a separate class" (SPEC.md §4.8):
+ * any fish with enough dietPosition can attack any other fish small enough for its mouth.
+ *
+ * As of Milestone 9, {@code brainConfig.mode} (SPEC.md §4.6) picks between three behavior sources:
+ * {@code STEERING} (the original gene-weighted wander/seek-food/separation forces, completely
+ * unchanged — the default, so every pre-Milestone-9 config and test keeps its exact prior
+ * behavior), {@code NEURAL} (a small evolvable feedforward network, {@link NeuralBrain}, fully
+ * replaces wander/seek-food with its own turn/thrust output), and {@code HYBRID} (steering forces
+ * plus NN modulation: a rotation nudge, a magnitude scale, and a new schooling-cohesion force
+ * driven by the network's "schooling urge" output). Fish-fish separation (SPEC.md §4.3's
+ * "collisions can be soft separation only") runs in every mode — it's a physical personal-space
+ * constraint, not an optional steering choice (see docs/DECISIONS.md).
  */
 public final class FishSystem {
 
@@ -42,7 +53,8 @@ public final class FishSystem {
     }
 
     public void step(FishPopulation fish, AlgaeGrid algae, AlgaeConfig algaeConfig, Environment environment,
-                      FishConfig config, GeneticsConfig geneticsConfig, Rng rng, double tickSeconds) {
+                      FishConfig config, GeneticsConfig geneticsConfig, BrainConfig brainConfig, Rng rng,
+                      double tickSeconds, long tick) {
         rebuildSpatialHash(fish);
         int senseCellRadius = Math.max(1, (int) Math.ceil(config.senseRadius / algae.cellSize()));
 
@@ -50,13 +62,13 @@ public final class FishSystem {
         // into slot i (from the current last-alive slot) is always one we've already visited
         // this tick, so nothing is skipped or double-processed.
         for (int i = fish.count() - 1; i >= 0; i--) {
-            stepOneFish(i, fish, algae, algaeConfig, environment, config, rng, tickSeconds, senseCellRadius);
+            stepOneFish(i, fish, algae, algaeConfig, environment, config, brainConfig, rng, tickSeconds, senseCellRadius, tick);
         }
 
         // Separate pass, over the post-death population only: a fish that died this tick can't
         // reproduce, and newborns (appended past the pre-reproduction count) don't reproduce
         // again in the same tick they're born.
-        reproduce(fish, config, geneticsConfig, rng);
+        reproduce(fish, algae, environment, config, geneticsConfig, brainConfig, senseCellRadius, tick, rng);
 
         // Predation (SPEC.md §4.8): a third pass, over the post-reproduction population, so
         // newborns are immediately eligible as both predator and prey (no special-casing).
@@ -65,7 +77,7 @@ public final class FishSystem {
         // which the simple backward-iteration trick doesn't cover once removal depends on
         // *another* fish's index rather than your own) — a dedicated cleanup pass afterward
         // removes every negative-energy fish exactly like any other death.
-        predate(fish, algae, algaeConfig, environment, config, rng);
+        predate(fish, algae, algaeConfig, environment, config, brainConfig, senseCellRadius, tick, rng);
         for (int i = fish.count() - 1; i >= 0; i--) {
             if (fish.energy(i) <= 0) {
                 fish.remove(i);
@@ -78,9 +90,12 @@ public final class FishSystem {
      * mate; crossover + mutate) reproduction, chosen per event by the parent's own
      * sexualReproductionTendency gene. Sexual reproduction that fails to find a mate simply
      * skips this tick rather than falling back to asexual — that's the gene's real cost (SPEC.md
-     * §5.3: "asexual = fast, less variation"), not a flat energy tax.
+     * §5.3: "asexual = fast, less variation"), not a flat energy tax. As of Milestone 9, a brain
+     * in NEURAL/HYBRID mode gets one more say: its "mate readiness" output must clear {@code
+     * brainConfig.mateGateThreshold} before a sexual attempt is even tried.
      */
-    private void reproduce(FishPopulation fish, FishConfig config, GeneticsConfig geneticsConfig, Rng rng) {
+    private void reproduce(FishPopulation fish, AlgaeGrid algae, Environment environment, FishConfig config,
+                            GeneticsConfig geneticsConfig, BrainConfig brainConfig, int senseCellRadius, long tick, Rng rng) {
         // Positions moved since the top-of-tick rebuild; mate search needs current positions.
         rebuildSpatialHash(fish);
 
@@ -104,9 +119,13 @@ public final class FishSystem {
             int mate = -1;
             double sexualTendency = parent.get(GeneRegistry.SEXUAL_REPRODUCTION_TENDENCY_INDEX);
             if (rng.nextDouble() < sexualTendency) {
-                mate = findMate(i, fish, config);
+                boolean brainReady = brainConfig.mode == BrainConfig.Mode.STEERING
+                    || evaluateBrain(i, fish, algae, environment, config, brainConfig, tick, senseCellRadius, rng)[3] > brainConfig.mateGateThreshold;
+                if (brainReady) {
+                    mate = findMate(i, fish, config);
+                }
                 if (mate < 0) {
-                    continue; // no willing, compatible, preferred mate in range this tick
+                    continue; // no willing, compatible, preferred mate in range this tick (or the brain wasn't ready)
                 }
             }
 
@@ -116,6 +135,9 @@ public final class FishSystem {
             long parentBId = mate >= 0 ? fish.fishId(mate) : FishPopulation.NO_PARENT;
             int childGeneration = fish.generation(i) + 1;
             int birthSpecies = fish.speciesId(i);
+            boolean brainsEnabled = brainConfig.mode != BrainConfig.Mode.STEERING;
+            NeuralBrain parentBrain = brainsEnabled ? ensureBrain(i, fish, brainConfig, rng) : null;
+            NeuralBrain mateBrain = brainsEnabled && mate >= 0 ? ensureBrain(mate, fish, brainConfig, rng) : null;
             for (int c = 0; c < clutchSize; c++) {
                 // Each clutch member is an independent crossover, not clutch-mates sharing one -
                 // real siblings from one mating are genetically distinct from each other too.
@@ -126,7 +148,13 @@ public final class FishSystem {
                 double radius = rng.nextDouble(0, config.reproductionScatterRadius);
                 double childX = clamp(px + Math.cos(angle) * radius, 0, worldWidth);
                 double childY = clamp(py + Math.sin(angle) * radius, 0, worldHeight);
-                fish.spawn(childX, childY, eggEnergy, childGenome, parentAId, parentBId, childGeneration, birthSpecies);
+                int childIndex = fish.spawn(childX, childY, eggEnergy, childGenome, parentAId, parentBId, childGeneration, birthSpecies);
+                if (brainsEnabled) {
+                    NeuralBrain childBrain = mateBrain != null
+                        ? parentBrain.crossoverWith(mateBrain, rng).mutate(brainConfig, rng)
+                        : parentBrain.mutate(brainConfig, rng);
+                    fish.setBrain(childIndex, childBrain);
+                }
             }
             fish.setEnergy(i, fish.energy(i) - totalCost);
             fish.addChildren(i, clutchSize);
@@ -163,13 +191,11 @@ public final class FishSystem {
                 continue;
             }
             Genome candidateGenome = fish.genome(candidate);
-            double candidateThreshold = candidateGenome.get(GeneRegistry.REPRODUCTION_ENERGY_THRESHOLD_INDEX);
-            if (fish.energy(candidate) < candidateThreshold) {
-                continue; // not "willing" - not itself reproductively ready
+            if (!isWillingMate(fish, candidate, candidateGenome)) {
+                continue;
             }
-            double distance = GeneticDistance.distance(selfGenome, candidateGenome, GeneRegistry.STANDARD);
-            if (distance > config.matingCompatibilityDistanceThreshold) {
-                continue; // not "compatible"
+            if (!isCompatibleMate(selfGenome, candidateGenome, config)) {
+                continue;
             }
             float candidateHue = candidateGenome.get(GeneRegistry.BODY_HUE_INDEX);
             double hueDistance = hueDistance(preference, candidateHue);
@@ -184,6 +210,16 @@ public final class FishSystem {
         return best;
     }
 
+    private static boolean isWillingMate(FishPopulation fish, int candidate, Genome candidateGenome) {
+        double candidateThreshold = candidateGenome.get(GeneRegistry.REPRODUCTION_ENERGY_THRESHOLD_INDEX);
+        return fish.energy(candidate) >= candidateThreshold;
+    }
+
+    private static boolean isCompatibleMate(Genome selfGenome, Genome candidateGenome, FishConfig config) {
+        double distance = GeneticDistance.distance(selfGenome, candidateGenome, GeneRegistry.STANDARD);
+        return distance <= config.matingCompatibilityDistanceThreshold;
+    }
+
     private static double clamp(double v, double min, double max) {
         return Math.min(Math.max(v, min), max);
     }
@@ -192,9 +228,18 @@ public final class FishSystem {
         return clamp(v, 0, 1);
     }
 
-    /** SPEC.md §4.8: any fish with enough dietPosition can attack any other fish small enough for its mouth. */
+    private static double clampSigned(double v) {
+        return clamp(v, -1, 1);
+    }
+
+    /**
+     * SPEC.md §4.8: any fish with enough dietPosition can attack any other fish small enough for
+     * its mouth. As of Milestone 9, a brain in NEURAL/HYBRID mode gets one more say: its
+     * "attack/eat" output must clear {@code brainConfig.attackGateThreshold} before an eligible
+     * fish even attempts a hunt this tick.
+     */
     private void predate(FishPopulation fish, AlgaeGrid algae, AlgaeConfig algaeConfig, Environment environment,
-                          FishConfig config, Rng rng) {
+                          FishConfig config, BrainConfig brainConfig, int senseCellRadius, long tick, Rng rng) {
         // Positions moved (and newborns appeared) since the top-of-tick rebuild; correctness
         // over the cost of a second O(n) rebuild this tick.
         rebuildSpatialHash(fish);
@@ -207,6 +252,12 @@ public final class FishSystem {
             float diet = fish.genome(i).get(GeneRegistry.DIET_POSITION_INDEX);
             if (diet < config.minCarnivoryToHunt) {
                 continue;
+            }
+            if (brainConfig.mode != BrainConfig.Mode.STEERING) {
+                float attackOutput = evaluateBrain(i, fish, algae, environment, config, brainConfig, tick, senseCellRadius, rng)[2];
+                if (attackOutput <= brainConfig.attackGateThreshold) {
+                    continue; // capable of hunting, but the brain chose not to this tick
+                }
             }
             attemptAttack(i, diet, fish, algae, algaeConfig, environment, config, rng);
         }
@@ -333,7 +384,8 @@ public final class FishSystem {
     }
 
     private void stepOneFish(int i, FishPopulation fish, AlgaeGrid algae, AlgaeConfig algaeConfig,
-                              Environment environment, FishConfig config, Rng rng, double dt, int senseCellRadius) {
+                              Environment environment, FishConfig config, BrainConfig brainConfig, Rng rng,
+                              double dt, int senseCellRadius, long tick) {
         double px = fish.x(i);
         double py = fish.y(i);
 
@@ -345,31 +397,36 @@ public final class FishSystem {
         ax += environment.currentXAt(px, py);
         ay += environment.currentYAt(px, py);
 
-        // Wander: a persistent heading that random-walks, rather than pure noise, so motion
-        // looks like swimming instead of jittering in place.
+        boolean neural = brainConfig.mode == BrainConfig.Mode.NEURAL;
+
+        // Wander + seek food (SPEC.md §4.6 Stage 1): the fish's own exploration/goal-seeking
+        // behavior. Skipped entirely in NEURAL mode, where the brain's turn/thrust output
+        // replaces it outright; kept in HYBRID as the base the brain then modulates.
         double wanderAngle = fish.wanderAngle(i) + rng.nextGaussian() * config.wanderJitter;
         fish.setWanderAngle(i, wanderAngle);
-        ax += config.wanderWeight * Math.cos(wanderAngle);
-        ay += config.wanderWeight * Math.sin(wanderAngle);
+        if (!neural) {
+            ax += config.wanderWeight * Math.cos(wanderAngle);
+            ay += config.wanderWeight * Math.sin(wanderAngle);
 
-        // Seek food: head for the richest nearby cell if the current one isn't good enough.
-        int currentCx = algae.cellX(px);
-        int currentCy = algae.cellY(py);
-        if (algae.energyAt(currentCx, currentCy) < config.eatThreshold
-            && findBestFoodCell(algae, currentCx, currentCy, senseCellRadius, config.eatThreshold)) {
-            double targetX = (bestFoodCellX + 0.5) * algae.cellSize();
-            double targetY = (bestFoodCellY + 0.5) * algae.cellSize();
-            double dx = targetX - px;
-            double dy = targetY - py;
-            double dist = Math.hypot(dx, dy);
-            if (dist > 1e-9) {
-                ax += config.seekFoodWeight * (dx / dist);
-                ay += config.seekFoodWeight * (dy / dist);
+            int currentCx = algae.cellX(px);
+            int currentCy = algae.cellY(py);
+            if (algae.energyAt(currentCx, currentCy) < config.eatThreshold
+                && findBestFoodCell(algae, currentCx, currentCy, senseCellRadius, config.eatThreshold)) {
+                double targetX = (bestFoodCellX + 0.5) * algae.cellSize();
+                double targetY = (bestFoodCellY + 0.5) * algae.cellSize();
+                double dx = targetX - px;
+                double dy = targetY - py;
+                double dist = Math.hypot(dx, dy);
+                if (dist > 1e-9) {
+                    ax += config.seekFoodWeight * (dx / dist);
+                    ay += config.seekFoodWeight * (dy / dist);
+                }
             }
         }
 
         // Separation: a soft push away from nearby fish (SPEC.md §4.3: fish-fish collisions are
-        // soft separation only).
+        // soft separation only). Runs in every brain mode — a physical personal-space constraint,
+        // not an optional steering choice (see docs/DECISIONS.md).
         neighborBuffer.clear();
         spatialHash.queryRadius(px, py, config.separationRadius, fish.xs(), fish.ys(), neighborBuffer);
         for (int n = 0; n < neighborBuffer.size(); n++) {
@@ -387,6 +444,39 @@ public final class FishSystem {
             double push = config.separationWeight / dist2;
             ax += push * (dx / dist);
             ay += push * (dy / dist);
+        }
+
+        // Neural brain (SPEC.md §4.6 Stage 2, Milestone 9).
+        if (brainConfig.mode != BrainConfig.Mode.STEERING) {
+            float[] outputs = evaluateBrain(i, fish, algae, environment, config, brainConfig, tick, senseCellRadius, rng);
+            double turn = outputs[0] * brainConfig.maxTurnRadiansPerTick;
+            double thrust01 = (outputs[1] + 1) * 0.5;
+
+            if (neural) {
+                double baseHeading = Math.hypot(fish.vx(i), fish.vy(i)) > 1e-6
+                    ? Math.atan2(fish.vy(i), fish.vx(i))
+                    : wanderAngle;
+                double newHeading = baseHeading + turn;
+                ax += Math.cos(newHeading) * thrust01 * config.maxAcceleration;
+                ay += Math.sin(newHeading) * thrust01 * config.maxAcceleration;
+            } else {
+                // HYBRID: the brain modulates the steering-derived vector rather than replacing
+                // it — a schooling-cohesion force (no Stage-1 equivalent exists; see
+                // docs/DECISIONS.md) scaled by "schooling urge", then a rotation nudge and a
+                // magnitude scale from turn/thrust.
+                double schoolingUrge01 = (outputs[4] + 1) * 0.5;
+                double[] cohesion = schoolingCohesion(i, fish, brainConfig);
+                ax += cohesion[0] * brainConfig.schoolingCohesionWeight * schoolingUrge01;
+                ay += cohesion[1] * brainConfig.schoolingCohesionWeight * schoolingUrge01;
+
+                double cosT = Math.cos(turn);
+                double sinT = Math.sin(turn);
+                double rotatedAx = ax * cosT - ay * sinT;
+                double rotatedAy = ax * sinT + ay * cosT;
+                double thrustFactor = 0.5 + thrust01; // [0.5, 1.5]: modulates, doesn't zero out
+                ax = rotatedAx * thrustFactor;
+                ay = rotatedAy * thrustFactor;
+            }
         }
 
         // metabolismRate's modeled upside (Milestone 4): a high-metabolism fish can accelerate
@@ -504,6 +594,180 @@ public final class FishSystem {
         fish.setEnergy(i, newEnergy);
         fish.setAge(i, newAge);
     }
+
+    /**
+     * Gathers {@link NeuralBrain#INPUT_COUNT} inputs (SPEC.md §4.6 Stage 2's suggested set:
+     * direction/distance to nearest food/threat/prey/mate/same-species-neighbor, own energy,
+     * local temperature/light/depth, age, an internal oscillator) and evaluates this fish's
+     * brain, lazily creating one first if it doesn't have one yet (e.g. {@code brainConfig.mode}
+     * was switched from {@code STEERING} to a brain mode mid-run via live config editing,
+     * SPEC.md §7.3 — see docs/DECISIONS.md). Called independently (with fresh, current-position
+     * inputs) from each of the three per-tick passes that need a brain decision; food direction is
+     * computed fresh each time via its own small grid scan rather than threaded between passes,
+     * trading a little redundant work in HYBRID mode for a simpler, self-contained method.
+     */
+    private float[] evaluateBrain(int i, FishPopulation fish, AlgaeGrid algae, Environment environment,
+                                   FishConfig config, BrainConfig brainConfig, long tick, int senseCellRadius, Rng rng) {
+        NeuralBrain brain = ensureBrain(i, fish, brainConfig, rng);
+        double px = fish.x(i);
+        double py = fish.y(i);
+        double senseRadius = brainConfig.senseRadius;
+        float[] inputs = new float[NeuralBrain.INPUT_COUNT];
+
+        int cx = algae.cellX(px);
+        int cy = algae.cellY(py);
+        if (algae.energyAt(cx, cy) < config.eatThreshold && findBestFoodCell(algae, cx, cy, senseCellRadius, config.eatThreshold)) {
+            double targetX = (bestFoodCellX + 0.5) * algae.cellSize();
+            double targetY = (bestFoodCellY + 0.5) * algae.cellSize();
+            inputs[0] = (float) clampSigned((targetX - px) / senseRadius);
+            inputs[1] = (float) clampSigned((targetY - py) / senseRadius);
+        }
+
+        Genome selfGenome = fish.genome(i);
+        int selfSpecies = fish.speciesId(i);
+        double selfMass = fish.mass(i);
+        double myMouthMass = selfGenome.get(GeneRegistry.MOUTH_SIZE_INDEX) * selfMass;
+        double myDiet = selfGenome.get(GeneRegistry.DIET_POSITION_INDEX);
+        boolean iCanHunt = myDiet >= config.minCarnivoryToHunt;
+
+        neighborBuffer.clear();
+        spatialHash.queryRadius(px, py, senseRadius, fish.xs(), fish.ys(), neighborBuffer);
+
+        double bestThreatDist2 = Double.MAX_VALUE;
+        double bestPreyDist2 = Double.MAX_VALUE;
+        double bestMateDist2 = Double.MAX_VALUE;
+        double bestNeighborDist2 = Double.MAX_VALUE;
+        double threatDx = 0;
+        double threatDy = 0;
+        double preyDx = 0;
+        double preyDy = 0;
+        double mateDx = 0;
+        double mateDy = 0;
+        double neighborDx = 0;
+        double neighborDy = 0;
+
+        for (int n = 0; n < neighborBuffer.size(); n++) {
+            int c = neighborBuffer.get(n);
+            // c == i: self. c >= fish.count(): a "ghost" slot — this pass's spatial hash was
+            // built once at the top of the tick, but stepOneFish's backward iteration can have
+            // already swap-removed fish since then, leaving stale indices that now point past the
+            // shrunk population (their genome/brain are explicitly nulled by remove(), see
+            // FishPopulation) or at whichever other fish got swapped into that slot. Unlike the
+            // separation force above (which only reads x/y — stale but never null, so a silent
+            // imprecision, not a crash), this loop reads genome(c), which would NPE on a ghost
+            // slot — see docs/DECISIONS.md.
+            if (c == i || c >= fish.count()) {
+                continue;
+            }
+            double dx = fish.x(c) - px;
+            double dy = fish.y(c) - py;
+            double dist2 = dx * dx + dy * dy;
+            double candidateMass = fish.mass(c);
+            Genome candidateGenome = fish.genome(c);
+            double candidateDiet = candidateGenome.get(GeneRegistry.DIET_POSITION_INDEX);
+
+            if (candidateDiet >= config.minCarnivoryToHunt) {
+                double theirMouthMass = candidateGenome.get(GeneRegistry.MOUTH_SIZE_INDEX) * candidateMass;
+                if (selfMass <= theirMouthMass && dist2 < bestThreatDist2) {
+                    bestThreatDist2 = dist2;
+                    threatDx = dx;
+                    threatDy = dy;
+                }
+            }
+            if (iCanHunt && candidateMass <= myMouthMass && dist2 < bestPreyDist2) {
+                bestPreyDist2 = dist2;
+                preyDx = dx;
+                preyDy = dy;
+            }
+            if (selfSpecies != FishPopulation.NO_SPECIES && fish.speciesId(c) == selfSpecies && dist2 < bestNeighborDist2) {
+                bestNeighborDist2 = dist2;
+                neighborDx = dx;
+                neighborDy = dy;
+            }
+            if (dist2 < bestMateDist2 && isWillingMate(fish, c, candidateGenome) && isCompatibleMate(selfGenome, candidateGenome, config)) {
+                bestMateDist2 = dist2;
+                mateDx = dx;
+                mateDy = dy;
+            }
+        }
+
+        inputs[2] = (float) clampSigned(threatDx / senseRadius);
+        inputs[3] = (float) clampSigned(threatDy / senseRadius);
+        inputs[4] = (float) clampSigned(preyDx / senseRadius);
+        inputs[5] = (float) clampSigned(preyDy / senseRadius);
+        inputs[6] = (float) clampSigned(mateDx / senseRadius);
+        inputs[7] = (float) clampSigned(mateDy / senseRadius);
+        inputs[8] = (float) clampSigned(neighborDx / senseRadius);
+        inputs[9] = (float) clampSigned(neighborDy / senseRadius);
+
+        double reproThreshold = selfGenome.get(GeneRegistry.REPRODUCTION_ENERGY_THRESHOLD_INDEX);
+        inputs[10] = (float) clampSigned((fish.energy(i) / reproThreshold) - 1);
+
+        double optimalTemperature = selfGenome.get(GeneRegistry.OPTIMAL_TEMPERATURE_INDEX);
+        double temperatureTolerance = selfGenome.get(GeneRegistry.TEMPERATURE_TOLERANCE_INDEX);
+        double temperature = environment.temperatureAt(px, py);
+        inputs[11] = (float) clampSigned((temperature - optimalTemperature) / (temperatureTolerance * 3));
+
+        inputs[12] = (float) clamp01(environment.lightAt(px, py));
+        inputs[13] = (float) clamp01(py / worldHeight);
+        inputs[14] = (float) clamp01((double) fish.age(i) / config.maxAgeTicks);
+        inputs[15] = (float) Math.sin(2 * Math.PI * tick / (double) brainConfig.oscillatorPeriodTicks);
+
+        return brain.evaluate(inputs);
+    }
+
+    private static NeuralBrain ensureBrain(int i, FishPopulation fish, BrainConfig brainConfig, Rng rng) {
+        NeuralBrain brain = fish.brain(i);
+        if (brain == null) {
+            brain = NeuralBrain.random(brainConfig.hiddenLayerSize, brainConfig.weightInitRange, rng);
+            fish.setBrain(i, brain);
+        }
+        return brain;
+    }
+
+    /**
+     * Unit vector toward the centroid of nearby same-species neighbors (SPEC.md §4.6's "school
+     * (cohesion...)"), scaled by the brain's "schooling urge" output at the HYBRID call site.
+     * Neural-mode-only: Stage-1 steering has no cohesion force of its own to modulate (see
+     * docs/DECISIONS.md) — this is a small, self-contained addition that exists specifically so
+     * this NN output does something learnable.
+     */
+    private double[] schoolingCohesion(int i, FishPopulation fish, BrainConfig brainConfig) {
+        int selfSpecies = fish.speciesId(i);
+        if (selfSpecies == FishPopulation.NO_SPECIES) {
+            return NO_COHESION;
+        }
+        double px = fish.x(i);
+        double py = fish.y(i);
+        neighborBuffer.clear();
+        spatialHash.queryRadius(px, py, brainConfig.senseRadius, fish.xs(), fish.ys(), neighborBuffer);
+
+        double sumX = 0;
+        double sumY = 0;
+        int count = 0;
+        for (int n = 0; n < neighborBuffer.size(); n++) {
+            int c = neighborBuffer.get(n);
+            // See evaluateBrain's identical guard for why: a ghost slot from this same pass's
+            // mid-loop swap-removes. speciesId/x/y are never nulled, so this wouldn't crash like
+            // evaluateBrain's genome(c) would — but it could still silently pull a stale/wrong
+            // fish's position into the cohesion centroid, so the same guard applies here too.
+            if (c == i || c >= fish.count() || fish.speciesId(c) != selfSpecies) {
+                continue;
+            }
+            sumX += fish.x(c);
+            sumY += fish.y(c);
+            count++;
+        }
+        if (count == 0) {
+            return NO_COHESION;
+        }
+        double dx = (sumX / count) - px;
+        double dy = (sumY / count) - py;
+        double dist = Math.hypot(dx, dy);
+        return dist < 1e-9 ? NO_COHESION : new double[]{dx / dist, dy / dist};
+    }
+
+    private static final double[] NO_COHESION = {0, 0};
 
     /**
      * Scans the cells within {@code cellRadius} of ({@code centerCx}, {@code centerCy}) for the

@@ -1,6 +1,7 @@
 package com.fishsim.sim.fish;
 
 import com.fishsim.sim.config.AlgaeConfig;
+import com.fishsim.sim.config.BrainConfig;
 import com.fishsim.sim.config.BarrierSpec;
 import com.fishsim.sim.config.BiomeSpec;
 import com.fishsim.sim.config.EnvironmentConfig;
@@ -53,7 +54,7 @@ class FishSystemEnvironmentTest {
         Rng rng = new Rng(3);
 
         for (int t = 0; t < 3000 && fish.count() > 0; t++) {
-            system.step(fish, algae, algaeConfig, environment, fishConfig, geneticsConfig, rng, 1.0 / 30.0);
+            system.step(fish, algae, algaeConfig, environment, fishConfig, geneticsConfig, new BrainConfig(), rng, 1.0 / 30.0, 1);
             if (fish.count() > 0) {
                 assertTrue(fish.x(0) < 90, "fish crossed an active barrier: x=" + fish.x(0));
             }
@@ -89,7 +90,7 @@ class FishSystemEnvironmentTest {
 
         boolean crossed = false;
         for (int t = 0; t < 3000 && fish.count() > 0; t++) {
-            system.step(fish, algae, algaeConfig, environment, fishConfig, geneticsConfig, rng, 1.0 / 30.0);
+            system.step(fish, algae, algaeConfig, environment, fishConfig, geneticsConfig, new BrainConfig(), rng, 1.0 / 30.0, 1);
             if (fish.count() > 0 && fish.x(0) > 110) {
                 crossed = true;
                 break;
@@ -126,7 +127,7 @@ class FishSystemEnvironmentTest {
         Rng rng = new Rng(1);
 
         for (int t = 0; t < 100; t++) {
-            system.step(fish, algae, algaeConfig, environment, fishConfig, geneticsConfig, rng, 1.0 / 30.0);
+            system.step(fish, algae, algaeConfig, environment, fishConfig, geneticsConfig, new BrainConfig(), rng, 1.0 / 30.0, 1);
         }
 
         assertTrue(fish.energy(matched) > fish.energy(atOptimum),

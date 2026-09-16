@@ -125,6 +125,29 @@ Each entry in `environment.barriers`:
 | `species.reclusterIntervalTicks` | long | `200` | How often (ticks) the living population is re-clustered into species (`SpeciesTracker`). |
 | `species.compatibilityThreshold` | double | `0.15` | Genetic distance (SPEC.md §5.2) within which a fish matches an existing species' representative genome, instead of founding a new one. |
 
+## `brain` (SPEC.md §4.6 Stage 2, Milestone 9)
+
+Defaults to `mode: STEERING` — the original gene-weighted steering behavior, completely
+unaffected unless a config explicitly opts into `NEURAL` or `HYBRID`. See `docs/ARCHITECTURE.md`
+for what each mode actually does and `configs/neural-brains.json` for a ready-to-run example.
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `brain.mode` | `STEERING`/`NEURAL`/`HYBRID` | `STEERING` | Which behavior source drives movement/attack/mate decisions (SPEC.md §4.6: "choosing steering, neural, or hybrid"). |
+| `brain.hiddenLayerSize` | int | `12` | Hidden-layer width of the fixed-topology feedforward network. Fixed for the whole run — no NEAT-style topology evolution yet. |
+| `brain.weightInitRange` | float | `1.0` | Founder brain weights are drawn uniformly from `[-weightInitRange, weightInitRange]`. |
+| `brain.weightMutationRate` | double | `0.1` | Per-weight mutation probability on reproduction, same pattern as `genetics.mutationRate`. |
+| `brain.weightMutationScale` | float | `0.3` | Std. dev. of the Gaussian noise added to a mutating weight. |
+| `brain.rareMutationChance` | double | `0.01` | Of the weights that mutate, the fraction that get a rare large-effect mutation instead. |
+| `brain.rareMutationScaleMultiplier` | float | `5.0` | Multiplier applied to `weightMutationScale` for a rare mutation. |
+| `brain.weightClampRange` | float | `4.0` | Numerical hygiene, not a modeled constraint — keeps weights from drifting unboundedly over many generations. |
+| `brain.senseRadius` | double | `80.0` | How far (world units) a brain-enabled fish senses food/threat/prey/mate/same-species-neighbor for its inputs. |
+| `brain.maxTurnRadiansPerTick` | float | `0.3` | Radians the "turn" output can redirect a fish's heading in one tick, at full deflection. |
+| `brain.attackGateThreshold` | float | `0.0` | The "attack/eat" output must exceed this for a brain-enabled, hunting-capable fish to attempt a hunt this tick. |
+| `brain.mateGateThreshold` | float | `0.0` | The "mate readiness" output must exceed this for a brain-enabled fish to attempt sexual mate-seeking this tick. |
+| `brain.schoolingCohesionWeight` | double | `40.0` | Steering weight for the schooling-cohesion force (pull toward nearby same-species neighbors), scaled by the "schooling urge" output. `NEURAL`/`HYBRID` only — Stage 1 steering has no cohesion force (see `docs/DECISIONS.md`). |
+| `brain.oscillatorPeriodTicks` | long | `300` | Ticks per full cycle of the internal-oscillator input (SPEC.md §4.6: "an internal oscillator"). |
+
 ## Example
 
 ```json

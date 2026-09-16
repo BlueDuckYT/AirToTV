@@ -457,3 +457,103 @@ the real jar, not assumed from memory) and reasoning through the event flow, plu
 packaged app starts cleanly and renders for 20+ seconds with no exceptions in its log. This is a
 real gap in verification depth compared to `sim`'s milestones, which are fully covered by
 automated tests — flagged explicitly rather than claimed as "tested."
+
+## Milestone 9
+
+**Every brain gate short-circuits on `mode == STEERING` before touching the brain, specifically to
+avoid a fourth round of the RNG-sequence-sensitivity bug (Milestones 6-7).** `evaluateBrain` calls
+`ensureBrain`, which can call `NeuralBrain.random(...)` — up to 269 `rng.nextDouble()` draws for
+the default `hiddenLayerSize=12` — the first time a fish's brain is needed. If that were reachable
+from the default (steering) code path even once, it would shift every subsequent random number in
+the simulation's one deterministic stream, exactly like Milestone 7's `sexualReproductionTendency`
+coin-flip did to `WorldSelectionTest` twice. Every one of the three gate sites
+(`reproduce`/`predate`/`stepOneFish`) is written as `mode == STEERING ? unrestricted : evaluateBrain(...)[k] > threshold`
+(or the `stepOneFish` equivalent, an `if (mode != STEERING)` block around the whole brain
+computation) specifically so Java's short-circuit evaluation means the brain — and therefore the
+RNG — is never touched at all when `mode` is the default. Confirmed empirically, not just by
+inspection: the full pre-existing `sim:test` suite (110 tests, including every RNG-sequence-
+sensitive selection/reproduction test) passed unmodified after this milestone landed.
+
+**Schooling cohesion is a brand-new, neural-mode-only steering force, not an extension of Stage 1
+steering.** SPEC.md §4.6 Stage 1 lists "school (cohesion/alignment/separation)" as steering
+behaviors, but the codebase only ever implemented separation (Milestone 2) — no cohesion or
+alignment force exists in `STEERING` mode, and retroactively adding one wasn't this milestone's
+job (Milestone 9 is scoped to "neural brains," not "finish Stage 1"). But the brain's suggested
+output list (SPEC.md §4.6) explicitly includes "schooling urge," and an output with nothing to
+modulate would be dead weight the network could never learn anything useful with. The minimal
+correct fix: add a cohesion force (pull toward the centroid of nearby same-species neighbors)
+that exists *only* when a brain mode is active, scaled by that fish's own "schooling urge" output
+— self-contained, doesn't touch `STEERING` mode's behavior or performance at all, and gives the
+output something real to learn to use.
+
+**A brain is evaluated fresh (up to three times per fish per tick) in `NEURAL`/`HYBRID` mode,
+rather than computed once and cached across `stepOneFish`/`reproduce`/`predate`.** Caching by
+array index doesn't work cleanly here: indices churn every tick via swap-remove, `reproduce()` and
+`predate()` run on populations that already include *this tick's* newborns (which never went
+through `stepOneFish` at all), and a cache keyed by `fishId` would need its own bookkeeping and
+cleanup. Given the network is tiny (a few hundred multiply-adds) and brain mode is opt-in, three
+independent evaluations — each with genuinely current inputs for that pass — is simpler and
+provably correct rather than fast-but-fragile. `HYBRID` mode's food-direction input duplicates one
+grid scan per tick as a result (once from `stepOneFish`'s own steering, once inside
+`evaluateBrain`); left as-is rather than threading it through as a parameter, since the redundant
+scan is cheap and the simpler, fully self-contained `evaluateBrain` signature was worth more.
+
+**Brain weights are excluded from `GeneticDistance`, mate compatibility, and species clustering —
+deliberately, not by oversight.** SPEC.md §5.2 scopes genetic distance "over registry genes," and
+brain weights are explicitly *not* registry genes (SPEC.md §5.1's "separate variable-length
+section"). Folding weight-vector distance into speciation would need its own weighting scheme
+(how much should "personality" divergence count next to morphology?) that SPEC.md doesn't specify,
+and would make species clustering directly depend on `brain.hiddenLayerSize` (a run-level config
+choice, not a gene) in a way registry-based distance never has to think about. Left out; two fish
+with identical registry genomes but very different evolved brains are, today, the same species and
+fully compatible mates. Worth revisiting if it turns out to matter once brains are actually being
+selected on for multiple generations.
+
+**Founders get their brains lazily, not via special-cased logic in `World`'s constructor.**
+`FishSystem.evaluateBrain` calls `ensureBrain`, which creates a random brain the first time any
+fish's brain is `null` and needed — including every founder, on its very first `stepOneFish` call.
+This meant `World`'s founder-spawning loop needed *zero* changes for Milestone 9: no new branch,
+no new RNG consumption when `brain.mode == STEERING` (the loop is untouched), and — as a bonus —
+this same lazy mechanism means a *live* `brain.mode` change mid-run (e.g. a future World Controls
+UI toggle, Milestone 8's pattern) wouldn't crash on existing fish's `null` brains; they'd just get
+one lazily on their next brain-gated decision. Not currently reachable from the UI (see
+`docs/GENES.md`'s known-simplifications), but the engine-level safety was free to get right.
+
+**A real bug, found only by actually running a headless brain-enabled config, not by the unit
+suite: `evaluateBrain`'s neighbor loop crashed on a `NullPointerException` from a stale spatial-hash
+index.** `stepOneFish`'s per-tick spatial hash is built once at the top of the tick and then read
+by every fish's steering/separation/brain queries during the same backward-iterating pass that
+also swap-removes dying fish. A fish dying mid-pass moves the *last* alive fish's data into the
+dead slot and nulls out the vacated last slot's `genome`/`brain` (`FishPopulation.remove`) — so a
+neighbor-buffer entry returned by that now-stale hash can point at an index that's since become a
+"ghost": beyond the shrunk `fish.count()`, genome/brain explicitly null. The pre-existing
+separation-force loop already had this same staleness (it's read every milestone since Milestone
+2) but never crashed, because it only reads `x`/`y` (plain doubles, never nulled) — silently
+slightly-stale data, not a null pointer. `evaluateBrain` reads `fish.genome(c)` for diet/mouth-size/
+etc., which *is* nulled on a ghost slot, so it crashed the first time a brain-enabled headless run
+actually let a fish die mid-tick (unit tests happened not to exercise a death inside a
+multi-fish `stepOneFish` pass with brains active). Fixed with a `c >= fish.count()` guard in both
+`evaluateBrain` and `schoolingCohesion`'s neighbor loops (the sim:test suite alone didn't catch this
+— see SPEC.md §11's own two-tier testing structure, "Unit tests" plus "Integration checks via the
+headless runner," which is exactly the layer that caught it here).
+
+**Brain-mode headless throughput lands right at, not comfortably above, SPEC.md §10's 30
+ticks/sec real-time target.** A 5,000-tick `HYBRID`-mode run at the default population cap
+measured ~27 ticks/sec; `NEURAL` mode measured ~30. Steering mode measures 150+ ticks/sec at
+similar populations (see Milestones 6-7's entries). The gap is the extra `brain.senseRadius`
+spatial query `evaluateBrain` runs per brain-gated decision (up to three per fish per tick — see
+above) on top of the per-tick allocation of small `float[]` input/hidden/output arrays, neither of
+which the steering-only path pays at all. This is an opt-in feature with a clearly documented cost,
+not a regression to the default path (steering mode's throughput is untouched), but a real
+candidate for Milestone 10's dedicated performance pass if brain mode sees heavier use — likely
+targets are pooling the per-evaluation arrays and merging the up-to-three-per-tick spatial queries
+into one, mirroring the separation-query reuse pattern already used elsewhere.
+
+**A crossover-of-identical-brains unit test needed a floating-point delta, not exact equality.**
+`NeuralBrainTest.crossoverOfIdenticalBrainsReturnsTheSameOutputs` initially asserted
+`assertArrayEquals(brain.evaluate(inputs), child.evaluate(inputs))` with no delta, on the
+(mathematically true) assumption that blending an array with itself (`w*x + (1-w)*x`) returns
+exactly `x`. It doesn't, bit-for-bit: `0.25324586f` vs `0.2532458f` — floating-point multiplication
+and addition aren't exactly associative/distributive, so the blend's rounding differs from the
+identity's. Fixed with a `1e-5f` delta. Same category of lesson as `Genome`'s own crossover tests
+already knew to apply.

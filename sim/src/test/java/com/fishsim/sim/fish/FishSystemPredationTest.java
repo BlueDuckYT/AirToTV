@@ -1,6 +1,7 @@
 package com.fishsim.sim.fish;
 
 import com.fishsim.sim.config.AlgaeConfig;
+import com.fishsim.sim.config.BrainConfig;
 import com.fishsim.sim.config.EnvironmentConfig;
 import com.fishsim.sim.config.FishConfig;
 import com.fishsim.sim.config.GeneticsConfig;
@@ -82,7 +83,7 @@ class FishSystemPredationTest {
 
         FishSystem system = new FishSystem(WORLD_SIZE, WORLD_SIZE, fishConfig);
         Rng rng = new Rng(1);
-        system.step(fish, algae, algaeConfig, environment, fishConfig, geneticsConfig, rng, 1.0 / 30.0);
+        system.step(fish, algae, algaeConfig, environment, fishConfig, geneticsConfig, new BrainConfig(), rng, 1.0 / 30.0, 1);
 
         assertEquals(1, fish.count(), "prey should have been eaten");
         assertTrue(fish.energy(0) > 10.0, "predator should have gained energy from the kill: " + fish.energy(0));
@@ -129,7 +130,7 @@ class FishSystemPredationTest {
         fish.spawn(100, 100, 10.0, apexPredatorGenome());
         fish.spawn(101, 100, 10.0, preyGenome);
         FishSystem system = new FishSystem(WORLD_SIZE, WORLD_SIZE, fishConfig);
-        system.step(fish, algae, algaeConfig, environment, fishConfig, geneticsConfig, new Rng(1), 1.0 / 30.0);
+        system.step(fish, algae, algaeConfig, environment, fishConfig, geneticsConfig, new BrainConfig(), new Rng(1), 1.0 / 30.0, 1);
         return fish.energy(0);
     }
 
@@ -183,7 +184,7 @@ class FishSystemPredationTest {
         fish.spawn(100, 100, 10.0, apexPredatorGenome());
         fish.spawn(101, 100, 10.0, preyGenome);
         FishSystem system = new FishSystem(WORLD_SIZE, WORLD_SIZE, fishConfig);
-        system.step(fish, algae, algaeConfig, environment, fishConfig, geneticsConfig, new Rng(seed), 1.0 / 30.0);
+        system.step(fish, algae, algaeConfig, environment, fishConfig, geneticsConfig, new BrainConfig(), new Rng(seed), 1.0 / 30.0, 1);
         return fish.count() == 2;
     }
 
@@ -222,7 +223,7 @@ class FishSystemPredationTest {
 
         FishSystem system = new FishSystem(WORLD_SIZE, WORLD_SIZE, fishConfig);
         Rng rng = new Rng(1);
-        system.step(fish, algae, algaeConfig, environment, fishConfig, geneticsConfig, rng, 1.0 / 30.0);
+        system.step(fish, algae, algaeConfig, environment, fishConfig, geneticsConfig, new BrainConfig(), rng, 1.0 / 30.0, 1);
 
         assertEquals(2, fish.count(), "prey too big for the predator's mouth should be untouched");
     }
@@ -290,7 +291,7 @@ class FishSystemPredationTest {
         fish.spawn(100, 100, 10.0, predatorGenome);
         fish.spawn(101, 100, 10.0, preyGenome);
         FishSystem system = new FishSystem(WORLD_SIZE, WORLD_SIZE, fishConfig);
-        system.step(fish, algae, algaeConfig, environment, fishConfig, geneticsConfig, new Rng(1), 1.0 / 30.0);
+        system.step(fish, algae, algaeConfig, environment, fishConfig, geneticsConfig, new BrainConfig(), new Rng(1), 1.0 / 30.0, 1);
         return fish.energy(0) - 10.0;
     }
 
@@ -320,7 +321,7 @@ class FishSystemPredationTest {
         // Basal metabolism alone is a tiny per-tick drain (~0.0003 at default metabolismRate),
         // so 0.5 starting energy takes on the order of 1500 ticks to reach zero; give it margin.
         while (fish.count() > 0 && tick < 3000) {
-            system.step(fish, algae, algaeConfig, environment, fishConfig, geneticsConfig, rng, 1.0 / 30.0);
+            system.step(fish, algae, algaeConfig, environment, fishConfig, geneticsConfig, new BrainConfig(), rng, 1.0 / 30.0, 1);
             tick++;
         }
 

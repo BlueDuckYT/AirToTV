@@ -37,6 +37,7 @@ public final class SimConfig {
     public GeneticsConfig genetics = new GeneticsConfig();
     public EnvironmentConfig environment = new EnvironmentConfig();
     public SpeciesConfig species = new SpeciesConfig();
+    public BrainConfig brain = new BrainConfig();
 
     public void validate() {
         if (tickRate <= 0) {
@@ -60,5 +61,6 @@ public final class SimConfig {
         genetics.validate();
         environment.validate();
         species.validate();
+        brain.validate();
     }
 }

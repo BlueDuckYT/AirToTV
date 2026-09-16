@@ -1,6 +1,7 @@
 package com.fishsim.sim.fish;
 
 import com.fishsim.sim.config.AlgaeConfig;
+import com.fishsim.sim.config.BrainConfig;
 import com.fishsim.sim.config.EnvironmentConfig;
 import com.fishsim.sim.config.FishConfig;
 import com.fishsim.sim.config.GeneticsConfig;
@@ -93,7 +94,7 @@ class FishSystemReproductionTest {
 
         int tick = 0;
         while (fish.count() < 3 && tick < 200) {
-            system.step(fish, algae, algaeConfig, environment, fishConfig, geneticsConfig, rng, 1.0 / 30.0);
+            system.step(fish, algae, algaeConfig, environment, fishConfig, geneticsConfig, new BrainConfig(), rng, 1.0 / 30.0, 1);
             tick++;
         }
 
@@ -124,7 +125,7 @@ class FishSystemReproductionTest {
 
         int tick = 0;
         while (fish.count() < 2 && tick < 200) {
-            system.step(fish, algae, algaeConfig, environment, fishConfig, geneticsConfig, rng, 1.0 / 30.0);
+            system.step(fish, algae, algaeConfig, environment, fishConfig, geneticsConfig, new BrainConfig(), rng, 1.0 / 30.0, 1);
             tick++;
         }
 
@@ -179,7 +180,7 @@ class FishSystemReproductionTest {
         Rng rng = new Rng(1);
 
         for (int t = 0; t < 300; t++) {
-            system.step(fish, algae, algaeConfig, environment, fishConfig, geneticsConfig, rng, 1.0 / 30.0);
+            system.step(fish, algae, algaeConfig, environment, fishConfig, geneticsConfig, new BrainConfig(), rng, 1.0 / 30.0, 1);
         }
 
         assertEquals(2, fish.count(),
@@ -222,7 +223,7 @@ class FishSystemReproductionTest {
         Rng rng = new Rng(1);
 
         for (int t = 0; t < 300; t++) {
-            system.step(fish, algae, algaeConfig, environment, fishConfig, geneticsConfig, rng, 1.0 / 30.0);
+            system.step(fish, algae, algaeConfig, environment, fishConfig, geneticsConfig, new BrainConfig(), rng, 1.0 / 30.0, 1);
         }
 
         assertEquals(2, fish.count(), "a maximally picky fish should reject a maximally mismatched-hue mate");

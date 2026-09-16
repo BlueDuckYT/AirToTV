@@ -104,7 +104,8 @@ public final class World {
         tick++;
 
         algae.step(config.algae, environment);
-        fishSystem.step(fish, algae, config.algae, environment, config.fish, config.genetics, rng, 1.0 / config.tickRate);
+        fishSystem.step(fish, algae, config.algae, environment, config.fish, config.genetics, config.brain, rng,
+            1.0 / config.tickRate, tick);
         speciesTracker.maybeRecluster(tick, fish, config.species);
         history.maybeSample(tick, fish, algae, speciesTracker);
 
@@ -186,7 +187,7 @@ public final class World {
         for (int i = 0; i < fish.count(); i++) {
             records.add(new WorldSnapshot.FishRecord(fish.x(i), fish.y(i), fish.vx(i), fish.vy(i), fish.energy(i),
                 fish.age(i), fish.genome(i), fish.parentAId(i), fish.parentBId(i), fish.generation(i),
-                fish.speciesId(i), fish.birthSpeciesId(i), fish.killCount(i), fish.childrenCount(i)));
+                fish.speciesId(i), fish.birthSpeciesId(i), fish.killCount(i), fish.childrenCount(i), fish.brain(i)));
         }
         double[] algaeEnergy = new double[algae.gridWidth() * algae.gridHeight()];
         for (int cy = 0; cy < algae.gridHeight(); cy++) {
@@ -210,6 +211,7 @@ public final class World {
             fish.setSpeciesId(i, record.speciesId);
             fish.addKills(i, record.killCount);
             fish.addChildren(i, record.childrenCount);
+            fish.setBrain(i, record.brain);
         }
         for (int cy = 0; cy < snapshot.algaeGridHeight; cy++) {
             for (int cx = 0; cx < snapshot.algaeGridWidth; cx++) {
