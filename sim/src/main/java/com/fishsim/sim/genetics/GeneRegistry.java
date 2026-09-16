@@ -74,8 +74,11 @@ public final class GeneRegistry {
     public static final int BODY_HUE_INDEX = STANDARD.register(new GeneDef(
         "bodyHue", "Body Hue", "morphology",
         0f, 1f, 0.55f, 0.05f,
-        "Hue fraction [0,1] used for procedural rendering color. Purely cosmetic for now; "
-            + "camouflage/signaling costs arrive with biomes (Milestone 5) and predation (Milestone 6)."));
+        "Hue fraction [0,1] used for procedural rendering color. Since Milestone 6, also "
+            + "camouflage: contrast against the local biome's backgroundHue affects how easily a "
+            + "predator notices this fish (SPEC.md §4.8) — blending in helps, but there's no "
+            + "single safest hue since biomes differ, and predators' preyColorPreference genes "
+            + "can drift to expect whatever hue is locally common anyway."));
 
     public static final int METABOLISM_RATE_INDEX = STANDARD.register(new GeneDef(
         "metabolismRate", "Metabolism Rate", "physiology",
@@ -123,6 +126,69 @@ public final class GeneRegistry {
         "Minimum energy a fish must have stored before it reproduces. Low means breeding often "
             + "but risking its own survival; high means waiting for a energy surplus that may "
             + "never come."));
+
+    // --- Milestone 6 predation gene set (SPEC.md §4.8). "Predators are not a separate class" -
+    // every fish carries these; dietPosition near 0 makes the rest mostly moot in practice. ---
+
+    public static final int DIET_POSITION_INDEX = STANDARD.register(new GeneDef(
+        "dietPosition", "Diet Position", "diet",
+        0f, 1f, 0.15f, 0.05f,
+        "0 = herbivore, 1 = carnivore. Splits digestion efficiency between plant and meat "
+            + "(plantEff = digestionEfficiency*(1-diet), meatEff = digestionEfficiency*diet) and "
+            + "gates hunting (SPEC.md §4.8: \"generalists are mediocre at both\"). Starts "
+            + "herbivore-leaning since only plant food exists at world start; carnivory has to "
+            + "be worth evolving into once there's prey."));
+
+    public static final int MOUTH_SIZE_INDEX = STANDARD.register(new GeneDef(
+        "mouthSize", "Mouth Size", "diet",
+        0.2f, 1.5f, 0.5f, 0.1f,
+        "Max prey mass this fish can attack, as a ratio of its own mass (SPEC.md §4.8: attack "
+            + "possible only if preyMass <= mouthSize * attackerMass). No direct energy cost — "
+            + "the cost is opportunity: a mouth sized for big prey is wasted on a diet of small "
+            + "or no prey, and mouthSize doesn't help plant-eating at all."));
+
+    public static final int JAW_STRENGTH_INDEX = STANDARD.register(new GeneDef(
+        "jawStrength", "Jaw Strength", "diet",
+        0f, 1f, 0.2f, 0.05f,
+        "Raises catch probability against armored prey (SPEC.md §4.8: jaw strength vs. prey "
+            + "armor). Costs a small constant energy tax every tick, win or lose, whether or not "
+            + "this fish hunts (maintaining a crushing bite is metabolically expensive tissue, "
+            + "SPEC.md §5.3's morphology-cost pattern) — see jawStrengthUpkeepCoefficient."));
+
+    public static final int ARMOR_INDEX = STANDARD.register(new GeneDef(
+        "armor", "Armor", "morphology",
+        0f, 1f, 0.05f, 0.05f,
+        "Reduces a predator's catch probability against this fish (SPEC.md §4.8). Costs: "
+            + "counted as extra effective mass in the movement-cost formula only (heavier, "
+            + "slower to accelerate) without adding to actual body mass/eating-rate, so it's a "
+            + "pure mobility tax, not a way to also eat more."));
+
+    public static final int SPINES_INDEX = STANDARD.register(new GeneDef(
+        "spines", "Spines", "morphology",
+        0f, 1f, 0.05f, 0.05f,
+        "Also reduces a predator's catch probability (SPEC.md §4.8: \"can injure or deter\"), "
+            + "on top of armor. Costs a small constant energy tax every tick, same reasoning as "
+            + "jawStrength — maintaining defensive structures isn't free even when not attacked."));
+
+    public static final int TOXICITY_INDEX = STANDARD.register(new GeneDef(
+        "toxicity", "Toxicity", "physiology",
+        0f, 1f, 0.05f, 0.05f,
+        "Damages an attacker that successfully catches and eats this fish (SPEC.md §4.8), "
+            + "proportional to this value. Costs a significant constant energy tax every tick "
+            + "(SPEC.md §5.3: \"significant energy cost\") — producing/storing toxin isn't free "
+            + "just because it hasn't been used."));
+
+    public static final int PREY_COLOR_PREFERENCE_INDEX = STANDARD.register(new GeneDef(
+        "preyColorPreference", "Prey Color Preference", "diet",
+        0f, 1f, 0.55f, 0.1f,
+        "Hue [0,1] this fish's hunting 'search image' is tuned to; prey whose bodyHue is close "
+            + "to this are more likely to be noticed (on top of camouflage contrast against the "
+            + "background). Mirrors matePreferenceHue's cost pattern (a preference, not an "
+            + "ability): tuning to one hue means missing prey of other hues, not a free upgrade. "
+            + "Drifts by ordinary mutation like any other gene, so a population's preference can "
+            + "track whatever prey hue is locally abundant as a selection outcome, and prey can "
+            + "in turn evolve away from whatever hue predators currently expect (user-requested, "
+            + "see SPEC.md's Milestone 6 ideas note)."));
 
     public GeneRegistry() {
     }

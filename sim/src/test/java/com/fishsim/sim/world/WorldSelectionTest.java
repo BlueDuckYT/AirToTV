@@ -16,27 +16,29 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * large-bodied genotype compete under scarcity through the same reproduction/death mechanics
  * driving everything else in the sim.
  *
- * It turns out large bodies win here, which was not the original prediction (a first version of
- * this test assumed small would win, on the theory that scarcity should suppress the value of a
- * higher eating-rate ceiling). What actually happens: food regrows far slower than *either*
- * genotype can eat it once parked on a cell (a max cell drains in ~30-120 ticks depending on
- * mass, vs. a much slower regrowth rate), so the eating-rate ceiling — which scales with
- * mass^0.75, same as metabolic cost — binds for both genotypes even under global scarcity. A
- * bigger mouth's absolute intake advantage then dominates its absolute cost disadvantage. See
- * docs/DECISIONS.md for the full writeup; the point of this test is that the direction is
- * measured, not assumed, and that it's a strong, population-wide, reproducible effect rather
- * than noise.
+ * Which genotype wins turns out to depend on *how* scarce food is, not just "scarce vs.
+ * abundant" — see docs/DECISIONS.md for the full history of this test's tuning, including two
+ * direction reversals. At the current tuning (severe scarcity), small bodies win: food is scarce
+ * enough that a fish's per-tick eating-rate ceiling (which scales favorably with size,
+ * mass^0.75) is no longer the bottleneck — there's rarely enough food sitting in a cell to hit
+ * that ceiling regardless of mouth size — so a small body's strictly lower absolute maintenance
+ * cost wins outright. Under milder scarcity this reverses (see docs/DECISIONS.md): once food is
+ * abundant enough that a fish actually parks on cells faster than they regrow, the eating-rate
+ * ceiling starts to matter again and large bodies win instead. The point of this test is that
+ * the actual direction is measured here, not assumed, and that it's a strong, population-wide,
+ * reproducible effect at this specific tuning — not that "small body wins" is a general law of
+ * the simulation.
  */
 class WorldSelectionTest {
 
     @Test
-    void scarcityShiftsPopulationTowardLargeBodyGenotype() {
+    void severeScarcityShiftsPopulationTowardSmallBodyGenotype() {
         SimConfig config = new SimConfig();
         config.worldWidth = 300;
         config.worldHeight = 300;
         config.algae.cellSize = 20;
-        config.algae.maxEnergyPerCell = 2.0; // scarce
-        config.algae.growthRate = 0.04;
+        config.algae.maxEnergyPerCell = 0.5; // severely scarce — see docs/DECISIONS.md
+        config.algae.growthRate = 0.01;
         config.algae.spreadRate = 0.05;
         config.algae.initialFillFraction = 0.5;
         config.fish.initialCount = 0; // replaced below with a hand-built mixed founder population
@@ -44,6 +46,17 @@ class WorldSelectionTest {
         // otherwise everyone below the cap survives regardless of genotype and there's no
         // competitive pressure to measure.
         config.fish.maxPopulation = 3000;
+        // Corpse return (Milestone 6) recycles energy from dead fish back into algae, which
+        // partly refills the food supply from population turnover itself rather than only from
+        // external growth — turned down (not off) so this test's actual subject (whether
+        // scarcity in the *external* food supply selects for bodyLength) isn't diluted by how
+        // strongly corpse recycling behaves.
+        config.fish.corpseReturnFraction = 0.1;
+        // Setting the founders' dietPosition to 0 isn't enough on its own — mutation could drift
+        // it back above minCarnivoryToHunt over 40,000 ticks of reproduction. Push the threshold
+        // out of dietPosition's reachable range ([0,1]) so predation (Milestone 6) can never
+        // confound this bodyLength/scarcity measurement (Milestone 4), for the whole run.
+        config.fish.minCarnivoryToHunt = 2.0;
 
         World world = new World(config, 123L);
         FishPopulation fish = world.getFish();
@@ -56,6 +69,10 @@ class WorldSelectionTest {
         for (int i = 0; i < 80; i++) {
             float[] genes = registry.defaults();
             genes[GeneRegistry.BODY_LENGTH_INDEX] = (i % 2 == 0) ? small : large;
+            // This test isolates bodyLength's plant-food/scarcity tradeoff (Milestone 4); the
+            // registry default dietPosition (0.15) clears fish.minCarnivoryToHunt (0.1), which
+            // would otherwise turn this into an unintended predation experiment (Milestone 6).
+            genes[GeneRegistry.DIET_POSITION_INDEX] = 0f;
             double x = world.getRng().nextDouble(0, config.worldWidth);
             double y = world.getRng().nextDouble(0, config.worldHeight);
             fish.spawn(x, y, config.fish.startingEnergy, new Genome(genes));
@@ -83,8 +100,8 @@ class WorldSelectionTest {
 
         // A shift across the whole surviving population (not just a couple of outliers) is what
         // distinguishes selection from genetic drift here.
-        assertTrue(meanBodyLength > startingMeanBodyLength * 1.15,
-            "expected the large-bodied genotype to dominate: started at mean "
+        assertTrue(meanBodyLength < startingMeanBodyLength * 0.7,
+            "expected the small-bodied genotype to dominate under severe scarcity: started at mean "
                 + startingMeanBodyLength + " (50/50 mix), ended at " + meanBodyLength
                 + " over " + fish.count() + " fish");
     }

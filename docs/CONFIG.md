@@ -30,6 +30,7 @@ uniform across all fish.
 | Field | Type | Default | Meaning |
 |---|---|---|---|
 | `fish.initialCount` | int | `200` | Fish spawned at world creation, at uniform-random positions. |
+| `fish.founderGeneOverrides` | map (gene id -> float) | `{}` | Applied to founder fish only, not later generations (SPEC.md §4.8's "seed predators" preset — see `configs/seed-predators.json`). |
 | `fish.maxPopulation` | int | `5000` | Hard cap: reproduction stops once this many fish are alive. A blunt safeguard against unbounded population growth (SPEC.md §11), not emergent carrying capacity — see `docs/DECISIONS.md`. |
 | `fish.startingEnergy` | double | `5.0` | Energy each spawned fish starts with. |
 | `fish.maxAgeTicks` | long | `30000` | Ticks a fish can live before dying of old age (1000 sim-seconds at the default tick rate). |
@@ -50,6 +51,25 @@ uniform across all fish.
 | `fish.separationWeight` | double | `100.0` | Steering weight for the fish-fish separation force. |
 | `fish.temperaturePenaltyCoefficient` | double | `0.002` | Energy/tick per (degrees beyond `temperatureTolerance`)². See the `optimalTemperature`/`temperatureTolerance` genes, `docs/GENES.md`. |
 | `fish.temperatureToleranceCostCoefficient` | double | `0.0005` | Energy/tick per unit of `temperatureTolerance` — that gene's constant maintenance cost, charged even exactly at the optimum. |
+| `fish.minCarnivoryToHunt` | double | `0.1` | Fish with `dietPosition` below this never attempt to hunt (SPEC.md §4.8). |
+| `fish.huntRadius` | double | `40.0` | How far (world units) a fish scans for prey to attack. |
+| `fish.baseDetectionChance` | double | `0.1` | Base per-tick chance of noticing a prey candidate, before contrast/preference/distance adjust it. |
+| `fish.contrastDetectionWeight` | double | `1.2` | Detection chance added per unit of hue contrast (0..0.5) between prey and the local biome background (camouflage). |
+| `fish.preferenceDetectionWeight` | double | `0.5` | Detection chance added when prey hue exactly matches the predator's `preyColorPreference` gene, tapering to 0 at maximum hue distance. |
+| `fish.baseCatchChance` | double | `0.5` | Base catch probability once a prey is detected and in range, before jaw/armor/spines/speed adjust it. |
+| `fish.jawStrengthCatchWeight` | double | `0.6` | Catch-probability change per unit of the attacker's `jawStrength`. |
+| `fish.armorCatchWeight` | double | `0.6` | Catch-probability change per unit of the prey's `armor` (subtracted). |
+| `fish.spinesCatchWeight` | double | `0.4` | Catch-probability change per unit of the prey's `spines` (subtracted). |
+| `fish.speedAdvantageCatchWeight` | double | `0.01` | Catch-probability change per unit of (attacker speed - prey speed), world units/sim-second. |
+| `fish.jawStrengthUpkeepCoefficient` | double | `0.001` | Energy/tick upkeep per unit of `jawStrength`, whether or not this fish hunts that tick. |
+| `fish.spinesUpkeepCoefficient` | double | `0.001` | Energy/tick upkeep per unit of `spines`. |
+| `fish.toxicityUpkeepCoefficient` | double | `0.003` | Energy/tick upkeep per unit of `toxicity`. |
+| `fish.armorMassPenaltyCoefficient` | double | `0.5` | Extra *effective* mass (movement-cost formula only, not actual body mass) added per unit of `armor`. |
+| `fish.toxicityDamageCoefficient` | double | `8.0` | Energy damage to the attacker per unit of the eaten prey's `toxicity`, on a successful catch. |
+| `fish.meatEnergyPerMass` | double | `3.0` | Energy value of one unit of prey body mass, on top of the prey's own stored energy, when eaten. |
+| `fish.corpseReturnFraction` | double | `0.5` | Fraction of a dead fish's (stored energy + `meatEnergyPerMass * mass`), minus whatever a successful predator already ate, that returns to its current algae cell as detritus (SPEC.md §4.2/§4.8) instead of vanishing. Applies to every death. |
+| `fish.cannibalismGeneticDistanceThreshold` | double | `0.08` | Genetic distance (SPEC.md §5.2) below which an attack counts as cannibalism — a proxy for "same species" since no species concept exists yet (Milestone 7). |
+| `fish.cannibalismEnergyMultiplier` | double | `0.5` | Multiplier applied to energy gained from a cannibalistic catch (SPEC.md §4.8: "can be allowed but penalized"). |
 
 ## `genetics` (SPEC.md §4.7)
 
@@ -109,6 +129,9 @@ above) to take every default listed in this file, or overridden partially — e.
 `{"fish": {"initialCount": 500}}` keeps every other `fish.*` default. `configs/default.json`
 overrides `environment` with a real four-biome map (`configs/maps/default.png`) and an example
 (inactive) barrier; see that file for a complete, realistic `environment` block.
+`configs/seed-predators.json` (SPEC.md §4.8) is the same map plus `fish.founderGeneOverrides`
+set for carnivore-leaning founders, so predation shows up immediately instead of waiting for
+mutation to discover it.
 
-More fields will be added here as milestones introduce them (predation, senses, ...) — SPEC.md
+More fields will be added here as milestones introduce them (senses, speciation, ...) — SPEC.md
 §3.4 requires every tunable to be documented.

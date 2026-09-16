@@ -105,9 +105,10 @@ actually checks (SPEC.md §11).
 - `Genome`: one float per registered gene. `mutate()` implements SPEC.md §4.7 exactly — each gene
   independently has `mutationRate` chance to mutate, by Gaussian noise scaled by that gene's
   `mutationScale` (rarely, `rareMutationScaleMultiplier` times larger), clamped to range.
-- `GeneticDistance`: weighted, range-normalized Euclidean distance (SPEC.md §5.2). Not used by
-  anything yet (mate compatibility/speciation are Milestone 7) but built now as core genome
-  infrastructure, per the SPEC.md §11 test list.
+- `GeneticDistance`: weighted, range-normalized Euclidean distance (SPEC.md §5.2). Built ahead of
+  its main use case (mate compatibility/speciation, Milestone 7) per the SPEC.md §11 test list,
+  but got an earlier one: Milestone 6's cannibalism penalty uses it as a "same species?" proxy
+  (see below) since there's no formal species concept yet.
 - Body mass and metabolism rate are read from the genome once at birth and cached in
   `FishPopulation`'s plain arrays (see the class doc) — the per-tick hot loop never touches a
   `Genome` object. `FishSystem.reproduce()` runs as a second pass after the main physics/death
@@ -158,6 +159,45 @@ how far the local temperature is from the fish's own `optimalTemperature` gene b
 tolerance would be a free upgrade). `AlgaeGrid.step(config, environment)` scales each cell's
 growth by its biome's `foodGrowthMultiplier`. See `docs/GENES.md` for the two new genes and
 `docs/DECISIONS.md` for why `EnvironmentConfig` defaults to a single uniform biome with no image.
+
+## Predation (SPEC.md §4.8, Milestone 6)
+
+"Predators are not a separate class" — `FishSystem.predate()` is a third per-tick pass (after the
+main movement/death pass and `reproduce()`), over every fish, not a separate population. Split
+into three parts:
+
+1. **Targeting** (`attemptAttack`): for each fish with `dietPosition` above
+   `fish.minCarnivoryToHunt`, query the spatial hash (rebuilt again here — positions moved and
+   newborns appeared since the top-of-tick rebuild) within `fish.huntRadius`, filter to candidates
+   small enough for `mouthSize`, and pick the most *detectable* one.
+2. **Detection** (`detectionChance`): camouflage contrast (circular hue distance between prey
+   `bodyHue` and the local biome's `backgroundHue`) plus the predator's own `preyColorPreference`
+   match, falling off with distance. One roll decides whether the predator notices its best
+   candidate at all this tick.
+3. **Catch** (`catchChance`): jaw strength vs. armor and spines, plus relative speed. A second
+   roll decides whether a noticed attack actually lands. `resolveKill` then transfers energy
+   (prey's stored energy + `meatEnergyPerMass * mass`, split by `dietPosition` the same way
+   plant-eating splits by `1 - dietPosition`), applies the cannibalism penalty and toxicity
+   damage, and routes the digestion-inefficiency leftover to `AlgaeGrid.add()` as detritus.
+
+**Why predation is its own pass instead of folded into the main per-fish loop**: the main loop's
+backward iteration is only safe for *self*-removal (a fish that dies, swaps with the current last
+alive slot). A kill removes a *different* fish, whose index has no fixed relationship to the
+attacker's — making that safe inline would need the same delicate reasoning the death-swap-remove
+trick relies on, but for two independent indices instead of one. Instead, `predate()` never
+removes anyone: a kill just sets the prey's energy to a negative sentinel, and a dedicated cleanup
+pass afterward (identical in shape to the main loop's own death handling) removes every
+negative-energy fish. That cleanup pass is safe by the same self-removal reasoning as everywhere
+else, because by the time it runs, "who died" is already fully decided and fixed.
+
+No active hunting/chase steering exists yet — see `docs/DECISIONS.md` for why predation is
+opportunistic (proximity + a roll) rather than pursuit in v1.
+
+The default world starts herbivore-leaning (`dietPosition` default `0.15`) so predation has to
+be discovered by mutation on its own, per SPEC.md §4.8. `World.founderGenome()` reads
+`fish.founderGeneOverrides` (gene id -> value, applied to founders only) to support SPEC.md
+§4.8's "seed predators" preset instead — `configs/seed-predators.json` sets `dietPosition`,
+`mouthSize`, and `jawStrength` there to start with carnivore-leaning founders.
 
 ## Rendering (SPEC.md §7)
 

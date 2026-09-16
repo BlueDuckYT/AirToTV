@@ -65,7 +65,7 @@ class FishSystemTest {
 
         int tick = 0;
         while (fish.count() > 0 && tick < 10_000) {
-            system.step(fish, algae, NEUTRAL_ENVIRONMENT, fishConfig, geneticsConfig, rng, 1.0 / 30.0);
+            system.step(fish, algae, algaeConfig, NEUTRAL_ENVIRONMENT, fishConfig, geneticsConfig, rng, 1.0 / 30.0);
             tick++;
         }
 
@@ -103,7 +103,7 @@ class FishSystemTest {
         Rng rng = new Rng(1);
 
         for (int t = 0; t < 5000; t++) {
-            system.step(fish, algae, NEUTRAL_ENVIRONMENT, fishConfig, geneticsConfig, rng, 1.0 / 30.0);
+            system.step(fish, algae, algaeConfig, NEUTRAL_ENVIRONMENT, fishConfig, geneticsConfig, rng, 1.0 / 30.0);
         }
 
         assertEquals(1, fish.count(), "well-fed fish should not have died (or reproduced, here)");
@@ -128,7 +128,7 @@ class FishSystemTest {
         Rng rng = new Rng(42);
 
         for (int t = 0; t < 2000 && fish.count() > 0; t++) {
-            system.step(fish, algae, NEUTRAL_ENVIRONMENT, fishConfig, geneticsConfig, rng, 1.0 / 30.0);
+            system.step(fish, algae, algaeConfig, NEUTRAL_ENVIRONMENT, fishConfig, geneticsConfig, rng, 1.0 / 30.0);
             if (fish.count() > 0) {
                 assertTrue(fish.x(0) >= 0 && fish.x(0) <= WORLD_SIZE, "x out of bounds: " + fish.x(0));
                 assertTrue(fish.y(0) >= 0 && fish.y(0) <= WORLD_SIZE, "y out of bounds: " + fish.y(0));
@@ -166,7 +166,7 @@ class FishSystemTest {
         Rng rng = new Rng(7);
 
         for (int t = 0; t < 500 && fish.count() < 2; t++) {
-            system.step(fish, algae, NEUTRAL_ENVIRONMENT, fishConfig, geneticsConfig, rng, 1.0 / 30.0);
+            system.step(fish, algae, algaeConfig, NEUTRAL_ENVIRONMENT, fishConfig, geneticsConfig, rng, 1.0 / 30.0);
         }
 
         assertTrue(fish.count() >= 2, "well-fed fish above threshold should have reproduced");

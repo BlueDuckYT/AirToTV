@@ -210,3 +210,93 @@ and the temperature penalty is computed and charged in the same block as basal m
 movement cost. Keeps the "what does a fish's tick actually cost/do" logic in one place rather than
 spreading environment effects across a separate `EnvironmentSystem`, which felt like premature
 structure for two effects.
+
+## Milestone 6
+
+**No active hunting/chase steering (v1 predation is opportunistic, not pursuit).** Giving a
+carnivorous fish a "seek prey" steering force (like the existing seek-food force) was considered,
+but it creates a real correctness problem: the steering force would need to target the same prey
+that gets attacked, computed from *pre-movement* positions in the main per-fish loop, while the
+actual catch needs *post-movement* positions to be meaningful — keeping those two prey-selections
+consistent across a tick (and across a possible swap-remove in between) adds real complexity for
+a first version. Opportunistic predation (proximity + a detection/catch roll, no chase) sidesteps
+all of that and still delivers every mechanic SPEC.md §4.8 asks for (attacks, camouflage, jaw vs.
+armor/spines, toxicity). It's ecologically equivalent to a population of pure ambush hunters
+(SPEC.md §5.3's "hunting style" gene, deferred) — a real, if narrower, predation model, not a
+placeholder. Active pursuit is the natural next step if ambush predation isn't producing enough
+selection pressure once observed at scale.
+
+**Predation is a third pass with a two-stage kill (mark, then a dedicated cleanup pass), not
+inline removal.** The main per-tick loop's backward iteration is only safe for *self*-removal (a
+dying fish swaps with the current last-alive slot — see Milestone 2's note on this). A kill
+removes a *different* fish than the one being processed, and that fish's index has no reliable
+relationship to the attacker's; making that safe inline would need to reason about two
+independent, simultaneously-changing indices instead of one. Simpler and provably correct
+instead: `predate()` never calls `remove()` — a kill just sets the prey's energy to a negative
+sentinel — and a cleanup pass afterward (identical in shape to the main loop's own death handling)
+removes every negative-energy fish. By the time that pass runs, "who died" is fully decided and
+frozen, so it's exactly as safe as any other self-removal pass.
+
+**Cannibalism penalty uses genetic distance, not a species check.** SPEC.md §4.8 says cannibalism
+"can be allowed but penalized." There's no species concept yet (Milestone 7), so
+`GeneticDistance.distance()` (built in Milestone 3, unused until now) stands in: attacking
+something within `cannibalismGeneticDistanceThreshold` of your own genome counts as cannibalism.
+Imperfect — two individuals of genuinely different (future) species could be genetically close
+by chance, and it uses equal gene weighting rather than SPEC.md §5.2's planned configurable
+weights — but it's a real, principled proxy built from infrastructure that already existed,
+rather than either skipping the penalty or inventing a throwaway species stand-in that Milestone 7
+would just replace anyway.
+
+**Corpses return to the *same* algae grid, not a separate detritus food type.** SPEC.md §4.2
+describes detritus as its own thing ("corpses and waste decay into edible detritus and then into
+nutrients that boost plant growth") — a two-stage pool with its own decay dynamics. Building that
+distinctly would only pay off once something actually eats detritus *differently* from plant food
+(a scavenging-preference gene, SPEC.md §5.3, not implemented) or once diet has more than one plant
+food type to distinguish from. Until then, a second pool would just be plant food with extra
+bookkeeping. `AlgaeGrid.add()` (capped at `maxEnergyPerCell`, so it can't violate conservation)
+returns a dead fish's leftover value to its own grid instead. Revisit if/when scavenging becomes
+its own mechanic.
+
+**`WorldSelectionTest` needed retuning, and its direction flipped again — twice more, in fact,
+before settling.** Milestone 6 gave every death (not just predation kills) a real energy return
+to the algae grid (see above) — a genuine correctness improvement (SPEC.md §11's conservation
+intent, more fully realized), but it meant `WorldSelectionTest`'s original scarcity tuning (from
+Milestone 4) no longer produced a genuinely food-limited population: turnover-driven corpse
+recycling was itself enough extra food input to let the population comfortably fill the
+`maxPopulation` cap rather than being limited by external growth, which the test explicitly
+guards against (`fish.count() < config.fish.maxPopulation`). Raising the cap to compensate ran
+into Milestone 3's documented spatial-hash clustering slowdown at higher populations (a ~2 minute
+run that was still climbing). The eventual fix: turn *down* `corpseReturnFraction` for this test
+specifically (it isolates bodyLength/scarcity dynamics, not corpse-recycling dynamics) and
+substantially lower algae abundance, keeping the population in the few-thousand range where
+performance is fine. That lower abundance turned out to be scarce enough to flip the *direction*
+of the result again: small bodies now win (see `docs/GENES.md`'s "What Milestone 4 changed"
+section for the full mechanism). Also had to explicitly zero founder `dietPosition` and push
+`fish.minCarnivoryToHunt` out of `dietPosition`'s reachable range, since the registry default
+(0.15) now clears the hunting threshold (0.1) and predation was silently turning this into an
+unrelated, much slower experiment. Every one of these was a real interaction between milestones'
+mechanics discovered by actually running the test after each change, not something derivable by
+inspection beforehand — which is the whole reason this test measures instead of asserts.
+
+**`configs/seed-predators.json`'s first tuning made the founder population cannibalize itself to
+near-extinction, so it was retuned.** The first attempt set `mouthSize: 1.1` — with every founder
+sharing identical overrides (so identical mass), that let any founder eat any other founder, and
+since they're all genetically near-identical, almost every such kill triggered the cannibalism
+penalty (`docs/DECISIONS.md` above) but still succeeded and still removed a fish. A 200-founder
+population fell to 9 within 3,000 ticks and to 1 by 30,000 — not a bug, a real (if bleak)
+consequence of seeding a population of nothing but mutually-vulnerable predators with no
+established prey base to draw from instead. Retuned to `mouthSize: 0.7` (below 1.0, so
+same-mass founders categorically can't eat each other) — 200 founders settle to a much more
+gradual decline (63 left at 30,000 ticks) instead of near-total collapse, a more useful
+demonstration of predation actually running. Whether it reaches a stable equilibrium, keeps
+declining, or a mutated lineage re-diversifies into a mixed predator/prey population is an open
+question a longer run (or a future dedicated integration check, SPEC.md §11) would need to answer
+— not verified here.
+
+**Predation roughly halves headless throughput at the population cap.** A 15,000-tick default-
+config run dropped from ~620 ticks/sec (Milestone 5) to ~285 (Milestone 6) once population fills
+`fish.maxPopulation`, from `predate()`'s extra spatial-hash rebuild and per-hunting-fish
+neighbor scan every tick (SPEC.md §4.8 requires this go through the spatial hash, same as any
+other neighbor query — see SPEC.md §4.4). Still comfortably above the 30 ticks/sec real-time
+target (SPEC.md §10), so not addressed now, but a natural target for Milestone 10's dedicated
+performance pass alongside the Milestone 3 clustering issue it compounds.

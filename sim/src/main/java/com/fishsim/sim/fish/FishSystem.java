@@ -1,10 +1,12 @@
 package com.fishsim.sim.fish;
 
+import com.fishsim.sim.config.AlgaeConfig;
 import com.fishsim.sim.config.FishConfig;
 import com.fishsim.sim.config.GeneticsConfig;
 import com.fishsim.sim.ecology.AlgaeGrid;
 import com.fishsim.sim.environment.Environment;
 import com.fishsim.sim.genetics.GeneRegistry;
+import com.fishsim.sim.genetics.GeneticDistance;
 import com.fishsim.sim.genetics.Genome;
 import com.fishsim.sim.rng.Rng;
 import com.fishsim.sim.spatial.IntList;
@@ -12,12 +14,14 @@ import com.fishsim.sim.spatial.SpatialHash;
 
 /**
  * Per-tick fish behavior: steering (still fixed weights — no gene weights them yet), movement
- * physics, energy accounting, eating, aging, death, and asexual reproduction (SPEC.md §4.1,
- * §4.3, §4.4, §4.6 stage 1, §4.7). bodyLength and metabolismRate are gene-driven and, as of
- * Milestone 4, each carries both a cost and a modeled benefit (see docs/DECISIONS.md) so
- * selection has a real tradeoff to act on rather than a one-directional pressure. As of
- * Milestone 5, the {@link Environment} (biome, depth gradient, barriers, SPEC.md §4.9) also
- * shapes movement (current, barrier collision) and energy (temperature penalty).
+ * physics, energy accounting, eating, aging, death, asexual reproduction, and predation
+ * (SPEC.md §4.1, §4.3, §4.4, §4.6 stage 1, §4.7, §4.8). bodyLength and metabolismRate are
+ * gene-driven and, as of Milestone 4, each carries both a cost and a modeled benefit (see
+ * docs/DECISIONS.md) so selection has a real tradeoff to act on rather than a one-directional
+ * pressure. As of Milestone 5, the {@link Environment} (biome, depth gradient, barriers,
+ * SPEC.md §4.9) also shapes movement (current, barrier collision) and energy (temperature
+ * penalty). As of Milestone 6, "predators are not a separate class" (SPEC.md §4.8): any fish
+ * with enough dietPosition can attack any other fish small enough for its mouth.
  */
 public final class FishSystem {
 
@@ -37,8 +41,8 @@ public final class FishSystem {
         this.spatialHash = new SpatialHash(worldWidth, worldHeight, config.spatialCellSize);
     }
 
-    public void step(FishPopulation fish, AlgaeGrid algae, Environment environment, FishConfig config,
-                      GeneticsConfig geneticsConfig, Rng rng, double tickSeconds) {
+    public void step(FishPopulation fish, AlgaeGrid algae, AlgaeConfig algaeConfig, Environment environment,
+                      FishConfig config, GeneticsConfig geneticsConfig, Rng rng, double tickSeconds) {
         rebuildSpatialHash(fish);
         int senseCellRadius = Math.max(1, (int) Math.ceil(config.senseRadius / algae.cellSize()));
 
@@ -46,13 +50,27 @@ public final class FishSystem {
         // into slot i (from the current last-alive slot) is always one we've already visited
         // this tick, so nothing is skipped or double-processed.
         for (int i = fish.count() - 1; i >= 0; i--) {
-            stepOneFish(i, fish, algae, environment, config, rng, tickSeconds, senseCellRadius);
+            stepOneFish(i, fish, algae, algaeConfig, environment, config, rng, tickSeconds, senseCellRadius);
         }
 
         // Separate pass, over the post-death population only: a fish that died this tick can't
         // reproduce, and newborns (appended past the pre-reproduction count) don't reproduce
         // again in the same tick they're born.
         reproduce(fish, config, geneticsConfig, rng);
+
+        // Predation (SPEC.md §4.8): a third pass, over the post-reproduction population, so
+        // newborns are immediately eligible as both predator and prey (no special-casing).
+        // Marks kills by setting the prey's energy negative rather than removing it mid-scan
+        // (removal would need the same delicate index bookkeeping as a cross-fish swap-remove,
+        // which the simple backward-iteration trick doesn't cover once removal depends on
+        // *another* fish's index rather than your own) — a dedicated cleanup pass afterward
+        // removes every negative-energy fish exactly like any other death.
+        predate(fish, algae, algaeConfig, environment, config, rng);
+        for (int i = fish.count() - 1; i >= 0; i--) {
+            if (fish.energy(i) <= 0) {
+                fish.remove(i);
+            }
+        }
     }
 
     private void reproduce(FishPopulation fish, FishConfig config, GeneticsConfig geneticsConfig, Rng rng) {
@@ -91,6 +109,142 @@ public final class FishSystem {
         return Math.min(Math.max(v, min), max);
     }
 
+    private static double clamp01(double v) {
+        return clamp(v, 0, 1);
+    }
+
+    /** SPEC.md §4.8: any fish with enough dietPosition can attack any other fish small enough for its mouth. */
+    private void predate(FishPopulation fish, AlgaeGrid algae, AlgaeConfig algaeConfig, Environment environment,
+                          FishConfig config, Rng rng) {
+        // Positions moved (and newborns appeared) since the top-of-tick rebuild; correctness
+        // over the cost of a second O(n) rebuild this tick.
+        rebuildSpatialHash(fish);
+
+        int n = fish.count();
+        for (int i = 0; i < n; i++) {
+            if (fish.energy(i) <= 0) {
+                continue; // already killed by an earlier iteration this same pass
+            }
+            float diet = fish.genome(i).get(GeneRegistry.DIET_POSITION_INDEX);
+            if (diet < config.minCarnivoryToHunt) {
+                continue;
+            }
+            attemptAttack(i, diet, fish, algae, algaeConfig, environment, config, rng);
+        }
+    }
+
+    private void attemptAttack(int predator, float diet, FishPopulation fish, AlgaeGrid algae,
+                                AlgaeConfig algaeConfig, Environment environment, FishConfig config, Rng rng) {
+        double px = fish.x(predator);
+        double py = fish.y(predator);
+        double maxPreyMass = fish.genome(predator).get(GeneRegistry.MOUTH_SIZE_INDEX) * fish.mass(predator);
+
+        neighborBuffer.clear();
+        spatialHash.queryRadius(px, py, config.huntRadius, fish.xs(), fish.ys(), neighborBuffer);
+
+        int bestPrey = -1;
+        double bestDetection = 0;
+        for (int n = 0; n < neighborBuffer.size(); n++) {
+            int candidate = neighborBuffer.get(n);
+            if (candidate == predator || fish.energy(candidate) <= 0) {
+                continue;
+            }
+            if (fish.mass(candidate) > maxPreyMass) {
+                continue; // too big for this mouth (SPEC.md §4.8)
+            }
+            double dist = Math.hypot(fish.x(candidate) - px, fish.y(candidate) - py);
+            double detection = detectionChance(predator, candidate, fish, environment, config, dist);
+            if (detection > bestDetection) {
+                bestDetection = detection;
+                bestPrey = candidate;
+            }
+        }
+
+        if (bestPrey < 0 || rng.nextDouble() >= bestDetection) {
+            return; // nothing in range, or noticed nothing this tick
+        }
+        if (rng.nextDouble() >= catchChance(predator, bestPrey, fish, config)) {
+            return; // prey escaped
+        }
+        resolveKill(predator, bestPrey, diet, fish, algae, algaeConfig, config);
+    }
+
+    /** SPEC.md §4.8 camouflage: contrast against the local background, tempered by the predator's own search image. */
+    private double detectionChance(int predator, int prey, FishPopulation fish, Environment environment,
+                                     FishConfig config, double distance) {
+        float preyHue = fish.genome(prey).get(GeneRegistry.BODY_HUE_INDEX);
+        float backgroundHue = environment.biomeAt(fish.x(prey), fish.y(prey)).backgroundHue;
+        double contrast = hueDistance(preyHue, backgroundHue); // 0 (blends in) .. 0.5 (max contrast)
+
+        float preference = fish.genome(predator).get(GeneRegistry.PREY_COLOR_PREFERENCE_INDEX);
+        double preferenceMatch = 1.0 - hueDistance(preyHue, preference) / 0.5; // 1 (exact match) .. 0 (opposite)
+
+        double base = config.baseDetectionChance
+            + config.contrastDetectionWeight * contrast
+            + config.preferenceDetectionWeight * preferenceMatch;
+        double distanceFactor = clamp01(1.0 - distance / config.huntRadius);
+        return clamp01(base) * distanceFactor;
+    }
+
+    /** Circular distance between two hues in [0,1] (hue wraps), so 0.99 and 0.01 count as close, not far. */
+    private static double hueDistance(double a, double b) {
+        double d = Math.abs(a - b);
+        return Math.min(d, 1.0 - d);
+    }
+
+    /** SPEC.md §4.8: relative speed, jaw strength vs. armor, and prey spines all factor into whether a catch lands. */
+    private double catchChance(int predator, int prey, FishPopulation fish, FishConfig config) {
+        float jawStrength = fish.genome(predator).get(GeneRegistry.JAW_STRENGTH_INDEX);
+        float armor = fish.genome(prey).get(GeneRegistry.ARMOR_INDEX);
+        float spines = fish.genome(prey).get(GeneRegistry.SPINES_INDEX);
+        double speedAdvantage = Math.hypot(fish.vx(predator), fish.vy(predator))
+            - Math.hypot(fish.vx(prey), fish.vy(prey));
+
+        double chance = config.baseCatchChance
+            + config.jawStrengthCatchWeight * jawStrength
+            - config.armorCatchWeight * armor
+            - config.spinesCatchWeight * spines
+            + config.speedAdvantageCatchWeight * speedAdvantage;
+        return clamp01(chance);
+    }
+
+    private void resolveKill(int predator, int prey, float diet, FishPopulation fish, AlgaeGrid algae,
+                              AlgaeConfig algaeConfig, FishConfig config) {
+        double preyEnergy = fish.energy(prey);
+        double preyMass = fish.mass(prey);
+        double totalValue = preyEnergy + preyMass * config.meatEnergyPerMass;
+
+        // dietPosition's meat-digestion half (the plant half is plantDigestionEfficiency in
+        // stepOneFish) — a specialist carnivore (diet near 1) keeps nearly all of totalValue's
+        // digestible share; a generalist keeps less, same "mediocre at both" pattern as plants.
+        double meatDigestionEfficiency = config.digestionEfficiency * diet;
+        double gained = totalValue * meatDigestionEfficiency;
+        double digestionLeftover = totalValue - gained; // becomes detritus regardless of cannibalism below
+
+        // Cannibalism (SPEC.md §4.8): no species concept exists yet (Milestone 7), so genetic
+        // distance (SPEC.md §5.2) stands in for "close enough to probably be the same species."
+        // Unlike ordinary digestion loss, the penalized portion is destroyed outright, not routed
+        // to detritus — it's a penalty, not just inefficiency.
+        double distance = GeneticDistance.distance(fish.genome(predator), fish.genome(prey), GeneRegistry.STANDARD);
+        if (distance < config.cannibalismGeneticDistanceThreshold) {
+            gained *= config.cannibalismEnergyMultiplier;
+        }
+
+        // Toxicity (SPEC.md §4.8): a flat hit to the attacker, independent of how much energy it gained.
+        float toxicity = fish.genome(prey).get(GeneRegistry.TOXICITY_INDEX);
+        double toxicityDamage = toxicity * config.toxicityDamageCoefficient;
+
+        fish.setEnergy(predator, fish.energy(predator) + gained - toxicityDamage);
+
+        // Corpse/detritus (SPEC.md §4.2): the digestion-inefficiency share returns to the
+        // environment where the kill happened, same treatment as any other death.
+        int cx = algae.cellX(fish.x(prey));
+        int cy = algae.cellY(fish.y(prey));
+        algae.add(cx, cy, digestionLeftover * config.corpseReturnFraction, algaeConfig.maxEnergyPerCell);
+
+        fish.setEnergy(prey, -1); // mark dead; the caller's cleanup pass removes it
+    }
+
     private void rebuildSpatialHash(FishPopulation fish) {
         spatialHash.clear();
         for (int i = 0; i < fish.count(); i++) {
@@ -98,8 +252,8 @@ public final class FishSystem {
         }
     }
 
-    private void stepOneFish(int i, FishPopulation fish, AlgaeGrid algae, Environment environment, FishConfig config,
-                              Rng rng, double dt, int senseCellRadius) {
+    private void stepOneFish(int i, FishPopulation fish, AlgaeGrid algae, AlgaeConfig algaeConfig,
+                              Environment environment, FishConfig config, Rng rng, double dt, int senseCellRadius) {
         double px = fish.x(i);
         double py = fish.y(i);
 
@@ -206,16 +360,33 @@ public final class FishSystem {
         }
 
         double mass = fish.mass(i);
-        double movementCost = config.movementCostCoefficient * speed * speed * mass * dt;
+        Genome genome = fish.genome(i);
+
+        // Armor (SPEC.md §4.8) costs mobility, not eating capacity or basal upkeep: it counts as
+        // extra mass for movement cost only, not for the mass used elsewhere (metabolism, mouth
+        // size, eating rate).
+        float armor = genome.get(GeneRegistry.ARMOR_INDEX);
+        double effectiveMassForMovement = mass + armor * config.armorMassPenaltyCoefficient;
+        double movementCost = config.movementCostCoefficient * speed * speed * effectiveMassForMovement * dt;
         double massScaling = Math.pow(mass, 0.75); // Kleiber's law
         double basalMetabolism = fish.metabolismRate(i) * massScaling * dt;
+
+        // Predation defenses/tools cost energy every tick whether or not they're used this tick
+        // (SPEC.md §4.8/§5.3) — see GeneRegistry's docs for why each is a constant tax rather
+        // than only costing something when actually fighting.
+        float jawStrength = genome.get(GeneRegistry.JAW_STRENGTH_INDEX);
+        float spines = genome.get(GeneRegistry.SPINES_INDEX);
+        float toxicity = genome.get(GeneRegistry.TOXICITY_INDEX);
+        double predationUpkeep = (jawStrength * config.jawStrengthUpkeepCoefficient
+            + spines * config.spinesUpkeepCoefficient
+            + toxicity * config.toxicityUpkeepCoefficient) * dt;
 
         // Temperature (SPEC.md §4.9, §5.3): a penalty beyond the fish's tolerance window around
         // its own optimum, plus a small constant tax for how wide that window is (so tolerance
         // isn't a free upgrade) — see optimalTemperature/temperatureTolerance in GeneRegistry.
         double envTemperature = environment.temperatureAt(newX, newY);
-        double optimalTemperature = fish.genome(i).get(GeneRegistry.OPTIMAL_TEMPERATURE_INDEX);
-        double temperatureTolerance = fish.genome(i).get(GeneRegistry.TEMPERATURE_TOLERANCE_INDEX);
+        double optimalTemperature = genome.get(GeneRegistry.OPTIMAL_TEMPERATURE_INDEX);
+        double temperatureTolerance = genome.get(GeneRegistry.TEMPERATURE_TOLERANCE_INDEX);
         double temperatureDeviation = Math.max(0, Math.abs(envTemperature - optimalTemperature) - temperatureTolerance);
         double temperatureCost = config.temperaturePenaltyCoefficient * temperatureDeviation * temperatureDeviation * dt
             + config.temperatureToleranceCostCoefficient * temperatureTolerance * dt;
@@ -225,15 +396,25 @@ public final class FishSystem {
         // *ratio* doesn't itself depend on size — the real tradeoff is that movement cost is
         // still linear in mass while intake isn't, and reproduction thresholds are flat absolute
         // energy amounts, not mass-scaled (see docs/DECISIONS.md for the resulting dynamics).
+        // dietPosition (SPEC.md §4.8) splits plant digestion efficiency; the rest of it goes to
+        // meatDigestionEfficiency in the predation pass, so a specialist is good at one and a
+        // generalist mediocre at both.
         int newCx = algae.cellX(newX);
         int newCy = algae.cellY(newY);
         double eaten = algae.consume(newCx, newCy, config.eatRate * massScaling * dt);
+        double dietPosition = genome.get(GeneRegistry.DIET_POSITION_INDEX);
+        double plantDigestionEfficiency = config.digestionEfficiency * (1 - dietPosition);
 
-        double newEnergy = fish.energy(i) - movementCost - basalMetabolism - temperatureCost
-            + eaten * config.digestionEfficiency;
+        double newEnergy = fish.energy(i) - movementCost - basalMetabolism - temperatureCost - predationUpkeep
+            + eaten * plantDigestionEfficiency;
         long newAge = fish.age(i) + 1;
 
         if (newEnergy <= 0 || newAge >= config.maxAgeTicks) {
+            // Corpse/detritus (SPEC.md §4.2/§4.8): whatever energy and body-mass value remain
+            // return to the environment instead of just vanishing — the same treatment a
+            // predation kill's leftovers get (see resolveKill).
+            double corpseValue = Math.max(0, newEnergy) + mass * config.meatEnergyPerMass;
+            algae.add(newCx, newCy, corpseValue * config.corpseReturnFraction, algaeConfig.maxEnergyPerCell);
             fish.remove(i);
             return;
         }

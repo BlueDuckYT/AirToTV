@@ -16,6 +16,7 @@ import com.fishsim.sim.rng.Rng;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * The simulation root. Pure Java, zero LibGDX dependency (SPEC.md §3.1) — this must be
@@ -61,11 +62,23 @@ public final class World {
             if (environment.blocksMovement(x, y)) {
                 continue;
             }
-            // Founders start at the registry defaults (not mutated); variation enters the
-            // population from generation 1 onward via reproduction (SPEC.md §4.7).
-            fish.spawn(x, y, config.fish.startingEnergy, Genome.defaults(GeneRegistry.STANDARD));
+            fish.spawn(x, y, config.fish.startingEnergy, founderGenome(config));
             spawned++;
         }
+    }
+
+    /**
+     * Founders start at the registry defaults, except for any {@code fish.founderGeneOverrides}
+     * (SPEC.md §4.8's "seed predators" preset, e.g. {@code configs/seed-predators.json}) — not
+     * mutated either way. Variation enters the population from generation 1 onward via
+     * reproduction (SPEC.md §4.7).
+     */
+    private static Genome founderGenome(SimConfig config) {
+        float[] values = GeneRegistry.STANDARD.defaults();
+        for (Map.Entry<String, Float> override : config.fish.founderGeneOverrides.entrySet()) {
+            values[GeneRegistry.STANDARD.indexOf(override.getKey())] = override.getValue();
+        }
+        return new Genome(values);
     }
 
     private static Environment buildEnvironment(SimConfig config) {
@@ -85,7 +98,7 @@ public final class World {
         tick++;
 
         algae.step(config.algae, environment);
-        fishSystem.step(fish, algae, environment, config.fish, config.genetics, rng, 1.0 / config.tickRate);
+        fishSystem.step(fish, algae, config.algae, environment, config.fish, config.genetics, rng, 1.0 / config.tickRate);
 
         long draw = rng.nextLong();
         stateHash = mix(stateHash ^ draw, tick);

@@ -97,6 +97,21 @@ public final class AlgaeGrid {
         return taken;
     }
 
+    /**
+     * Adds up to {@code amount} energy to the cell, capped at {@code maxEnergyPerCell} — the
+     * excess is lost (washed away / decomposed elsewhere), not created-then-destroyed elsewhere,
+     * so this can't violate energy conservation. Used to return a dead fish's energy as detritus
+     * (SPEC.md §4.2/§4.8) rather than letting death simply erase it. Returns how much was
+     * actually added.
+     */
+    public double add(int cx, int cy, double amount, double maxEnergyPerCell) {
+        int i = index(cx, cy);
+        double before = energy[i];
+        double after = Math.min(maxEnergyPerCell, before + amount);
+        energy[i] = after;
+        return after - before;
+    }
+
     public double energyAt(int cx, int cy) {
         return energy[index(cx, cy)];
     }

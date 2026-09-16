@@ -1,5 +1,8 @@
 package com.fishsim.sim.config;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
+
 /**
  * Tunables for fish movement, energy, and steering (SPEC.md §4.1, §4.3, §4.6 stage 1). Body mass
  * and metabolism rate are genome-driven as of Milestone 3 (see {@code GeneRegistry}); everything
@@ -9,6 +12,15 @@ public final class FishConfig {
 
     /** Fish spawned at world creation, placed at uniform-random positions. */
     public int initialCount = 200;
+
+    /**
+     * Gene id -> value, applied to founder fish only (not later generations, which mutate
+     * normally from there). SPEC.md §4.8's "seed predators" preset — e.g. {@code configs/
+     * seed-predators.json} sets {@code dietPosition}/{@code mouthSize}/{@code jawStrength} here
+     * to start with carnivore-leaning founders instead of waiting for mutation to discover
+     * predation on its own.
+     */
+    public Map<String, Float> founderGeneOverrides = new LinkedHashMap<>();
 
     /**
      * Hard cap on population: reproduction stops once this many fish are alive (SPEC.md §11
@@ -59,6 +71,69 @@ public final class FishConfig {
     /** Energy/tick per unit of temperatureTolerance — the gene's constant cost (SPEC.md §5.3: "lower peak efficiency"). */
     public double temperatureToleranceCostCoefficient = 0.0005;
 
+    // --- Predation (SPEC.md §4.8, Milestone 6) ---
+
+    /** Fish with dietPosition below this never attempt to hunt (a pure-herbivore performance/realism shortcut). */
+    public double minCarnivoryToHunt = 0.1;
+
+    /** How far (world units) a fish scans for prey to attack. */
+    public double huntRadius = 40.0;
+
+    /** Base per-tick chance of noticing a prey candidate, before contrast/preference/distance adjust it. */
+    public double baseDetectionChance = 0.1;
+
+    /** Detection chance added per unit of hue contrast (0..0.5) between prey and the local biome background. */
+    public double contrastDetectionWeight = 1.2;
+
+    /** Detection chance added when prey hue exactly matches the predator's preyColorPreference gene, tapering to 0 at maximum hue distance. */
+    public double preferenceDetectionWeight = 0.5;
+
+    /** Base catch probability once a prey is detected and in range, before jaw/armor/spines/speed adjust it. */
+    public double baseCatchChance = 0.5;
+
+    public double jawStrengthCatchWeight = 0.6;
+    public double armorCatchWeight = 0.6;
+    public double spinesCatchWeight = 0.4;
+
+    /** Catch-probability change per unit of (attacker speed - prey speed), world units/sim-second. */
+    public double speedAdvantageCatchWeight = 0.01;
+
+    /** Energy/tick upkeep per unit of jawStrength, whether or not this fish hunts this tick. */
+    public double jawStrengthUpkeepCoefficient = 0.001;
+
+    /** Energy/tick upkeep per unit of spines. */
+    public double spinesUpkeepCoefficient = 0.001;
+
+    /** Energy/tick upkeep per unit of toxicity. */
+    public double toxicityUpkeepCoefficient = 0.003;
+
+    /** Extra effective mass (movement-cost only, not actual body mass) added per unit of armor. */
+    public double armorMassPenaltyCoefficient = 0.5;
+
+    /** Energy damage to the attacker per unit of the eaten prey's toxicity, on a successful catch. */
+    public double toxicityDamageCoefficient = 8.0;
+
+    /** Energy value of one unit of prey body mass, on top of the prey's own stored energy, when eaten. */
+    public double meatEnergyPerMass = 3.0;
+
+    /**
+     * Fraction of a dead fish's (stored energy + meatEnergyPerMass*mass), minus whatever a
+     * successful predator already ate, that returns to its current algae cell as detritus
+     * (SPEC.md §4.2/§4.8) rather than vanishing. Applies to every death (starvation, old age,
+     * predation leftovers) — see docs/DECISIONS.md for why this isn't a separate detritus food type.
+     */
+    public double corpseReturnFraction = 0.5;
+
+    /**
+     * Genetic distance (SPEC.md §5.2) below which an attack counts as cannibalism (no species
+     * concept exists yet — Milestone 7 — so this is a proxy: "close enough in gene-space to
+     * probably be the same species").
+     */
+    public double cannibalismGeneticDistanceThreshold = 0.08;
+
+    /** Multiplier applied to energy gained from a cannibalistic catch (SPEC.md §4.8: "can be allowed but penalized"). */
+    public double cannibalismEnergyMultiplier = 0.5;
+
     public double wanderWeight = 30.0;
     /**
      * Std. dev. (radians) of the per-tick random walk applied to each fish's wander heading.
@@ -88,6 +163,25 @@ public final class FishConfig {
         requirePositive("fish.spatialCellSize", spatialCellSize);
         requireNonNegative("fish.temperaturePenaltyCoefficient", temperaturePenaltyCoefficient);
         requireNonNegative("fish.temperatureToleranceCostCoefficient", temperatureToleranceCostCoefficient);
+        requireRange01("fish.minCarnivoryToHunt", minCarnivoryToHunt);
+        requirePositive("fish.huntRadius", huntRadius);
+        requireNonNegative("fish.baseDetectionChance", baseDetectionChance);
+        requireNonNegative("fish.contrastDetectionWeight", contrastDetectionWeight);
+        requireNonNegative("fish.preferenceDetectionWeight", preferenceDetectionWeight);
+        requireNonNegative("fish.baseCatchChance", baseCatchChance);
+        requireNonNegative("fish.jawStrengthCatchWeight", jawStrengthCatchWeight);
+        requireNonNegative("fish.armorCatchWeight", armorCatchWeight);
+        requireNonNegative("fish.spinesCatchWeight", spinesCatchWeight);
+        requireNonNegative("fish.speedAdvantageCatchWeight", speedAdvantageCatchWeight);
+        requireNonNegative("fish.jawStrengthUpkeepCoefficient", jawStrengthUpkeepCoefficient);
+        requireNonNegative("fish.spinesUpkeepCoefficient", spinesUpkeepCoefficient);
+        requireNonNegative("fish.toxicityUpkeepCoefficient", toxicityUpkeepCoefficient);
+        requireNonNegative("fish.armorMassPenaltyCoefficient", armorMassPenaltyCoefficient);
+        requireNonNegative("fish.toxicityDamageCoefficient", toxicityDamageCoefficient);
+        requireNonNegative("fish.meatEnergyPerMass", meatEnergyPerMass);
+        requireRange01("fish.corpseReturnFraction", corpseReturnFraction);
+        requireNonNegative("fish.cannibalismGeneticDistanceThreshold", cannibalismGeneticDistanceThreshold);
+        requireRange01("fish.cannibalismEnergyMultiplier", cannibalismEnergyMultiplier);
         requireNonNegative("fish.wanderWeight", wanderWeight);
         requireNonNegative("fish.wanderJitter", wanderJitter);
         requireNonNegative("fish.seekFoodWeight", seekFoodWeight);
