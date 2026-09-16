@@ -261,16 +261,125 @@ directly, so the JSON shape (id, name, parent species id, birth/extinction tick,
 population, color hue, representative genome as gene-id → value pairs) is an intentional public
 contract instead of accidentally exposing `Species`'s internal mutable fields.
 
-## Rendering (SPEC.md §7)
+## Population history and lifetime fish stats (SPEC.md §7.3, Milestone 8)
+
+- `com.fishsim.sim.stats.PopulationHistory`: a bounded in-memory ring buffer of `HistorySample`s
+  (tick, total fish/algae/system energy, per-living-species population, per-gene population
+  means), sampled every `historySampleIntervalTicks` and capped at `historyMaxSamples` — distinct
+  from `headless`'s `stats.csv`, which writes every sample to disk for one long run; this exists
+  for a live UI to redraw every frame without growing memory for the life of the app. `World.step()`
+  calls `history.maybeSample(...)` after reclustering, every tick (a no-op most ticks); `World.
+  getHistory()` exposes it read-only.
+- `FishPopulation` gained two more parallel arrays, `killCount`/`childrenCount` — cumulative
+  lifetime counters for the inspector panel (SPEC.md §7.3: "children count, kills"), incremented
+  by `FishSystem.resolveKill()` (the attacker) and `FishSystem.reproduce()` (both parents, for a
+  sexual clutch). They reset to 0 for a newly spawned fish and are lost when that fish dies, same
+  as every other per-fish field — the point is a living fish's own history, not a permanent record.
+- `World.snapshot()`/`World.restoreSnapshot(WorldSnapshot)` (SPEC.md §7.4): captures/replaces the
+  fish population and algae grid (plus the tick counter). Deliberately not a full deterministic
+  checkpoint — `Rng`'s underlying `SplittableRandom` exposes no way to read or restore internal
+  state, and restored fish get fresh `fishId`s from `FishPopulation`'s own counter — so ticks after
+  a restore will not replay identically to the ones that followed the first time. See
+  `WorldSnapshot`'s class doc and `docs/DECISIONS.md`.
+- `World.spawnFish(...)`/`World.killFish(fishId)`/`World.setBarrierActive(id, active)`: a small,
+  explicit exception to "the renderer never mutates world state" (SPEC.md §3.1) for SPEC.md §7.3's
+  "World controls" panel (spawn fish, toggle barriers) — deliberate, narrow, user-triggered
+  commands applied immediately, not incidental per-frame mutation from rendering code. `core` has
+  no other way to reach into `World`'s mutable state.
+
+## Rendering and UI (SPEC.md §7, Milestone 8)
+
+Everything below lives in `core`, which is the only module allowed to depend on LibGDX (SPEC.md
+§3.1); `sim` stays exactly as unaware of rendering as before.
+
+### Procedural fish sprites and LOD (SPEC.md §7.1)
+
+`FishSpriteCache` builds a small multi-frame animated sprite (a body silhouette drawn with
+`Pixmap` primitives, baked to a `Texture`) for each distinct combination of *shape*-relevant genes
+— mouth notch size (`mouthSize`), dorsal spine count (`spines`), armor scale-lines (`armor`), a
+toxicity warning-band pattern (`toxicity` above a threshold), and tail fin size (`metabolismRate`,
+a creative stand-in for SPEC.md §5.3's undefined "tail and fin sizes" gene). Each gene is quantized
+into a handful of buckets, so the cache stays bounded (at most a few hundred textures) rather than
+growing with population size or genetic diversity. `bodyLength` and `bodyHue` are deliberately
+*not* cache keys: body size is a uniform draw-time scale and hue a draw-time tint (`FishRenderer`),
+so one cached grayscale shape works at any size and under any of the three color overlay modes
+without multiplying the cache by them.
+
+`FishRenderer` switches between two paths per frame (SPEC.md §7.1's explicit LOD requirement):
+**detailed** (camera zoomed in and population below a threshold) draws the cached animated sprite,
+tinted by the current color mode and scaled by `bodyLength`, with tail-sway animation whose
+frequency scales with the fish's own speed; **simple** (zoomed out or a high fish count) falls back
+to the original flat-colored triangle via `ShapeRenderer` — one shape draw instead of a batched
+sprite per fish.
+
+### Overlays, camera, and selection (SPEC.md §7.2)
+
+- `ViewState`: one shared, mutable holder (selected fish/species id, color mode, which overlays
+  are on, hide-UI/cinematic/recording flags) — read and written directly by input handling,
+  renderers, and UI panels alike; simpler than threading a dozen callbacks between them, and
+  there's exactly one instance, owned by `FishSimApp`.
+- `FishRenderer`'s color mode (natural/species/diet, SPEC.md §7.2) reads `ViewState.colorMode`;
+  species color looks up the fish's `speciesId` in `SpeciesTracker`, diet interpolates hue from
+  green (herbivore) to red (carnivore) by `dietPosition`.
+- `OverlayRenderer`: temperature heat map (samples `Environment.temperatureAt` on a fixed-resolution
+  grid, independent of the biome map's own resolution) and the fish-fish spatial hash's cell grid
+  (drawn from `fish.spatialCellSize` directly — `SpatialHash` itself stays internal to
+  `FishSystem`, no new accessor needed). "Vision cones" are drawn only for the *selected* fish
+  (hunt radius, mate-search radius) rather than the whole population, which would be unreadable
+  clutter at real population sizes.
+- `CameraController` gained smooth follow (exponential lerp toward a selected fish's position,
+  cancelled for that frame by manual panning) and a slow idle drift for "cinematic" mode (SPEC.md
+  §7.4).
+- Click-to-select (`AppInputProcessor.touchDown` -> `FishSimApp.selectFishAtScreen`): unprojects
+  the click through the world camera and picks the nearest fish within a zoom-scaled radius, by
+  `fishId` (not array index — indices churn every tick via swap-remove).
+
+### UI panels (SPEC.md §7.3) — VisUI
+
+`core/build.gradle` already depended on `com.kotcrab.vis:vis-ui` (from the original gdx-liftoff
+scaffold) though nothing used it before this milestone — it ships a ready-made scene2d skin, so no
+hand-built widget skin was needed. `MainUi` assembles one `Stage`: `InspectorPanel` docked
+permanently on the left (genome bars via the reusable `GenomeBarsTable`, energy/age/generation/
+species/parents/children/kills, a heuristic "current behavior state" label, and follow/view-lineage/
+clone/kill buttons), and the rest as tabs on the right (`PopulationGraphChart`, `TraitsPanel`,
+`PhylogeneticTreePanel`, `EventLogPanel`, `WorldControlsPanel`) since showing everything at once
+would leave no room for the world view.
+
+`ChartWidget` is the shared base for the four custom-drawn charts (scene2d has no charting
+widget): it flushes the scene2d `Batch`, draws with a `ShapeRenderer` against the stage's own
+camera, then resumes the batch — the standard pattern for mixing immediate-mode shapes into an
+otherwise-Batch-only UI. `PopulationGraphChart` stacks living-species populations per historical
+sample (colored by each species' fixed `colorHue`, stacked in ascending id order for a
+frame-to-frame-consistent look) plus independently-normalized fish/food/system-energy trend lines.
+`TraitsPanel` groups `TraitGraphChart` (population mean of the selected gene over time, or a
+live per-species snapshot) and `HistogramChart` (current-population distribution) under one shared
+gene dropdown. `PhylogeneticTreeChart` lays out species rows via a pre-order depth-first walk of
+the parent/child tree (every species has exactly one parent, so this is a real tree, not a general
+graph) — click a branch to inspect that species' representative genome.
+
+The root `VisTable` is explicitly `Touchable.childrenOnly`: it spans the whole screen for layout,
+but a click on the empty middle area (the world view) must fall through to
+`AppInputProcessor.touchDown`'s click-to-select instead of being swallowed by the root table
+itself, which would otherwise report a hit anywhere within its full-screen bounds regardless of
+whether a child actor is actually there.
+
+### Video-friendly features (SPEC.md §7.4)
+
+`ScreenshotUtil` writes PNGs to `screenshots/`/`recordings/<session>/` (both gitignored) via
+`ScreenUtils.getFrameBufferPixmap` + `PixmapIO.writePNG` — frame export hands a content creator a
+numbered PNG sequence for an external encoder rather than assembling a video itself (no ffmpeg
+dependency). Hide-UI (`ViewState.hideUi`) just skips `stage.draw()` and the HUD text for a frame,
+leaving only the world render. Snapshot/restore is `World.snapshot()`/`restoreSnapshot()` (see
+above) triggered by F5/F9.
+
+### Draw order and camera setup
 
 `FishSimApp` owns an `OrthographicCamera` for world-space rendering (panned/zoomed by
 `CameraController`) and a separate screen-space `hudCamera` for the tick/mode/fps/population
 readout, so the HUD doesn't pan or zoom with the world. Draw order: `EnvironmentRenderer` (biome
-background tint + active barriers as solid rock) underneath, `AlgaeRenderer` (cells tinted by
-energy, alpha-blended so the biome shows through barren cells) on top of that, `WorldRenderer`
-(bounds outline) and `FishRenderer` on top of everything.
-`FishRenderer` draws each fish as a small triangle: size from the `bodyLength` gene, hue from the
-`bodyHue` gene, and saturation/brightness dimmed toward grey as energy runs low — so genome and
-health are both visible without one drowning out the other. Real fish silhouettes (fins, eyes,
-pattern) need more morphology genes than exist yet. `HsvColor` is a small shared HSV→RGB helper
-(LibGDX's `Color` has no built-in HSV) used by both `FishRenderer` and `EnvironmentRenderer`.
+background tint + active barriers as solid rock) underneath, `AlgaeRenderer` (food density, cells
+tinted by energy, alpha-blended so the biome shows through barren cells, toggleable as of
+Milestone 8), the temperature overlay (if on), `WorldRenderer` (bounds outline), the spatial-grid
+overlay (if on), `FishRenderer`, the vision-cones overlay (if on), then the HUD text and VisUI
+stage on top of everything (skipped entirely in hide-UI mode). `HsvColor` is a small shared
+HSV→RGB helper (LibGDX's `Color` has no built-in HSV) used throughout `core`.

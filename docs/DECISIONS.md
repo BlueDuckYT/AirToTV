@@ -378,3 +378,82 @@ test's shared config helper. The general lesson from both this and the `WorldSel
 issue: a test written to isolate one mechanic (reproduction) can be silently confounded by an
 *unrelated* mechanic (predation) that a later milestone turned on by default — worth an explicit
 "what else is on by default" check whenever a new milestone's registry defaults change.
+
+## Milestone 8
+
+**Sprite cache keys exclude `bodyLength` and `bodyHue`; size and color are applied at draw time
+instead.** The obvious first design bakes a fish's full look — size, color, shape — into one
+cached texture per genome. That multiplies the cache by every distinct body length and hue in the
+population, working against the whole point of caching ("a few hundred textures," not thousands).
+Since size is just a uniform `SpriteBatch` scale and color just a tint, neither needs to be part of
+the *shape* — only mouth/armor/spines/toxicity/metabolismRate (genes that change the silhouette
+itself) are cache-key genes. This also means the same cached shape works correctly under all three
+color overlay modes (SPEC.md §7.2) without a 3x cache multiplier for that either.
+
+**`WorldSnapshot`/`World.restoreSnapshot()` is not a full deterministic checkpoint.** SPEC.md §7.4
+asks for "snapshot/restore so an interesting moment can be replayed and recorded again," which
+could be read as wanting bit-exact replay. That's not achievable with the current `Rng`:
+`java.util.SplittableRandom` (SPEC.md §3.3's chosen RNG) exposes no public way to read or restore
+its internal seed/state, so a restored world's *future* ticks will not reproduce the ticks that
+followed the first time, even though the restored *moment itself* (fish positions/energy/genomes,
+algae grid, tick count) is captured exactly. Restored fish also get fresh `fishId`s from
+`FishPopulation`'s own counter rather than their original ones. Good enough for the stated purpose
+— rewind to an interesting moment and let a *new* (different) continuation play out for a second
+take — not for a debugging-grade exact replay. A true deterministic checkpoint would need either
+switching `Rng` to a manually-implemented, state-readable PRNG or reflection into
+`SplittableRandom`'s private fields; neither seemed worth it for a video-capture convenience
+feature.
+
+**This `WorldSnapshot` is not the "save/load" SPEC.md §11 asks for determinism to hold across.**
+That requirement ("identical seed + config -> identical state hash after N ticks, including
+across save/load") describes Milestone 10's own "Save/load" deliverable (SPEC.md §12 Milestone
+10), a from-scratch persistence feature that would need to solve the exact RNG-state problem this
+entry describes — it isn't satisfied by Milestone 8's `WorldSnapshot` and shouldn't be assumed to
+be when Milestone 10 starts; that test is still unwritten and still open.
+
+**"Trigger events" (SPEC.md §7.3 World controls) is two illustrative buttons (population cull,
+algae bloom), not a scripted-event system.** SPEC.md's own examples of environmental events
+(heatwaves, sustained algae blooms, mass migrations) are explicitly named under Milestone 10
+("Save/load, events, and polish... environmental events"), a dedicated later pass. Building that
+system now would duplicate work Milestone 10 is scoped to do properly (with save/load
+interactions, scripted timing, etc.); two buttons that each do one immediate, real thing (kill a
+random 10% of the population; refill every algae cell to its cap) satisfy the literal "trigger
+events" ask from `WorldControlsPanel` today without it.
+
+**Vision-cone and spatial-grid overlays scope down from what a literal reading of SPEC.md §7.2
+might suggest.** "Vision cones" is drawn only for the currently *selected* fish (its hunt radius
+and mate-search radius), not one cone per hunting-capable fish — at real population sizes (up to
+`fish.maxPopulation`, default 5000) that many overlapping circles would be unreadable clutter, not
+a useful debug aid. The spatial-grid overlay draws a plain grid at `fish.spatialCellSize` rather
+than the live contents of `FishSystem`'s actual `SpatialHash` buckets, since exposing that
+internal structure to `core` just for a debug line grid felt like the wrong direction to widen
+`sim`'s public surface for a purely visual aid — the two produce visually identical grid lines
+anyway, since `SpatialHash` is a uniform grid of exactly that cell size.
+
+**Population graph's stacked area only stacks species alive *at each individual historical
+sample*, not a continuous full-history band per species.** See `PopulationGraphChart`'s class doc
+for the full reasoning — a fully continuous stacked area (bands that taper to zero exactly at
+extinction and appear exactly at founding, staying visually present in between even through
+samples where a *different* species dominates) is a substantially harder layout problem than
+"which species were alive at this sample, stacked by id." The simplified version is still an
+honest reading of "population per species over time" and the overlaid total-fish-count line makes
+any discrepancy visible rather than silently wrong.
+
+**Trait graph draws only the mean, not SPEC.md's "spread."** `PopulationHistory` records a
+per-sample gene *mean* but not a standard deviation or min/max — adding that would mean tracking
+a second float array (or two) per gene per sample, for a feature (variance-over-time) that isn't
+used anywhere else yet. Deferred rather than half-implemented; a real spread band is a
+straightforward follow-up once something needs it.
+
+**UI interactivity (clicks, buttons, sliders, tabs) was verified by code review and confirming the
+app launches without exceptions, not by live interactive testing.** The screen-capture tooling
+available in this session risks capturing whatever else is on screen (see the Milestone 5/6
+entries' Discord-DM incidents) and there's no safe way to drive mouse clicks at specific UI
+elements without either that risk or a brittle coordinate-guessing script. Every panel's wiring
+(button `ChangeListener`s, the `InputMultiplexer` ordering, the root table's `Touchable.
+childrenOnly` fix that keeps clicks in the empty world-view area from being swallowed by the
+full-screen root `Table`) was checked by reading the actual VisUI/scene2d API (via `javap` against
+the real jar, not assumed from memory) and reasoning through the event flow, plus confirming the
+packaged app starts cleanly and renders for 20+ seconds with no exceptions in its log. This is a
+real gap in verification depth compared to `sim`'s milestones, which are fully covered by
+automated tests — flagged explicitly rather than claimed as "tested."

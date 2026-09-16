@@ -26,6 +26,12 @@ public final class SimConfig {
      */
     public int maxTicksPerFrame = 10;
 
+    /** How often (ticks) {@code World}'s in-memory {@code PopulationHistory} samples (SPEC.md §7.3 graphs). */
+    public long historySampleIntervalTicks = 20;
+
+    /** Ring-buffer capacity for {@code PopulationHistory}; older samples are dropped once full. */
+    public int historyMaxSamples = 3000;
+
     public AlgaeConfig algae = new AlgaeConfig();
     public FishConfig fish = new FishConfig();
     public GeneticsConfig genetics = new GeneticsConfig();
@@ -42,6 +48,12 @@ public final class SimConfig {
         }
         if (maxTicksPerFrame <= 0) {
             throw new IllegalArgumentException("maxTicksPerFrame must be positive, was " + maxTicksPerFrame);
+        }
+        if (historySampleIntervalTicks <= 0) {
+            throw new IllegalArgumentException("historySampleIntervalTicks must be positive, was " + historySampleIntervalTicks);
+        }
+        if (historyMaxSamples <= 0) {
+            throw new IllegalArgumentException("historyMaxSamples must be positive, was " + historyMaxSamples);
         }
         algae.validate();
         fish.validate();

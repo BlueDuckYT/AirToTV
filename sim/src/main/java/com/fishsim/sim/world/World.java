@@ -13,6 +13,7 @@ import com.fishsim.sim.genetics.GeneRegistry;
 import com.fishsim.sim.genetics.Genome;
 import com.fishsim.sim.rng.Rng;
 import com.fishsim.sim.species.SpeciesTracker;
+import com.fishsim.sim.stats.PopulationHistory;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -36,6 +37,7 @@ public final class World {
     private final FishPopulation fish;
     private final FishSystem fishSystem;
     private final SpeciesTracker speciesTracker;
+    private final PopulationHistory history;
     private long tick = 0;
 
     // A running mix of tick count, RNG draws, and now population/energy state, folded together
@@ -52,6 +54,7 @@ public final class World {
         this.fish = new FishPopulation(Math.max(64, config.fish.initialCount));
         this.fishSystem = new FishSystem(config.worldWidth, config.worldHeight, config.fish);
         this.speciesTracker = new SpeciesTracker();
+        this.history = new PopulationHistory(config.historySampleIntervalTicks, config.historyMaxSamples);
         this.stateHash = seed;
 
         int spawned = 0;
@@ -103,6 +106,7 @@ public final class World {
         algae.step(config.algae, environment);
         fishSystem.step(fish, algae, config.algae, environment, config.fish, config.genetics, rng, 1.0 / config.tickRate);
         speciesTracker.maybeRecluster(tick, fish, config.species);
+        history.maybeSample(tick, fish, algae, speciesTracker);
 
         long draw = rng.nextLong();
         stateHash = mix(stateHash ^ draw, tick);
@@ -145,6 +149,74 @@ public final class World {
 
     public SpeciesTracker getSpeciesTracker() {
         return speciesTracker;
+    }
+
+    public PopulationHistory getHistory() {
+        return history;
+    }
+
+    /**
+     * Explicit, narrow mutation entry points for UI-driven commands (SPEC.md §7.3 "World
+     * controls": spawn fish, toggle barriers), applied immediately rather than queued to a tick
+     * boundary. This is a deliberate, small exception to "the renderer never mutates world state"
+     * (SPEC.md §3.1) — that rule is about incidental per-frame mutation from rendering code, not
+     * about a user pressing a button; these three methods are the only door `core` gets, and each
+     * one does exactly one well-defined thing.
+     */
+    public int spawnFish(double x, double y, double energy, Genome genome) {
+        return fish.spawn(x, y, energy, genome);
+    }
+
+    public void killFish(long fishId) {
+        for (int i = 0; i < fish.count(); i++) {
+            if (fish.fishId(i) == fishId) {
+                fish.remove(i);
+                return;
+            }
+        }
+    }
+
+    public void setBarrierActive(String barrierId, boolean active) {
+        environment.barriers().setActive(barrierId, active);
+    }
+
+    /** Captures the current fish population, algae grid, and tick — see {@link WorldSnapshot}'s class doc for what isn't captured. */
+    public WorldSnapshot snapshot() {
+        List<WorldSnapshot.FishRecord> records = WorldSnapshot.newFishList(fish.count());
+        for (int i = 0; i < fish.count(); i++) {
+            records.add(new WorldSnapshot.FishRecord(fish.x(i), fish.y(i), fish.vx(i), fish.vy(i), fish.energy(i),
+                fish.age(i), fish.genome(i), fish.parentAId(i), fish.parentBId(i), fish.generation(i),
+                fish.speciesId(i), fish.birthSpeciesId(i), fish.killCount(i), fish.childrenCount(i)));
+        }
+        double[] algaeEnergy = new double[algae.gridWidth() * algae.gridHeight()];
+        for (int cy = 0; cy < algae.gridHeight(); cy++) {
+            for (int cx = 0; cx < algae.gridWidth(); cx++) {
+                algaeEnergy[cy * algae.gridWidth() + cx] = algae.energyAt(cx, cy);
+            }
+        }
+        return new WorldSnapshot(tick, records, algaeEnergy, algae.gridWidth(), algae.gridHeight());
+    }
+
+    /** Replaces the current fish population and algae grid with a previously captured {@link #snapshot()}. */
+    public void restoreSnapshot(WorldSnapshot snapshot) {
+        for (int i = fish.count() - 1; i >= 0; i--) {
+            fish.remove(i);
+        }
+        for (WorldSnapshot.FishRecord record : snapshot.fish) {
+            int i = fish.spawn(record.x, record.y, record.energy, record.genome, record.parentAId, record.parentBId,
+                record.generation, record.birthSpeciesId);
+            fish.setVelocity(i, record.vx, record.vy);
+            fish.setAge(i, record.age);
+            fish.setSpeciesId(i, record.speciesId);
+            fish.addKills(i, record.killCount);
+            fish.addChildren(i, record.childrenCount);
+        }
+        for (int cy = 0; cy < snapshot.algaeGridHeight; cy++) {
+            for (int cx = 0; cx < snapshot.algaeGridWidth; cx++) {
+                algae.setEnergyAt(cx, cy, snapshot.algaeEnergy[cy * snapshot.algaeGridWidth + cx]);
+            }
+        }
+        tick = snapshot.tick;
     }
 
     /** Total energy currently held by fish plus algae — a debug conservation check (SPEC.md §4.1). */

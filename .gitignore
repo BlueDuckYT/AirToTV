@@ -18,6 +18,9 @@ gradle-app.setting
 ## Fish Evolution Simulator:
 # Headless runner output (SPEC.md section 8) - generated experiment data, not source.
 /runs/
+# Video-friendly features output (SPEC.md section 7.4) - generated, not source.
+/screenshots/
+/recordings/
 
 ## Java:
 *.class

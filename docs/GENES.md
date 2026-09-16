@@ -168,4 +168,15 @@ something to loosen until it's green again.
   either a snapshot log per species or periodic archiving — not needed until the UI's phylogenetic
   tree (Milestone 8) has something to actually show it with.
 
+## What Milestone 8 added: procedural rendering finally reads more genes
+
+`core`'s `FishRenderer`/`FishSpriteCache` (SPEC.md §7.1) now draw a real body silhouette instead of
+a flat triangle, reading `mouthSize` (mouth notch size), `spines` (dorsal spike count), `armor`
+(scale-plating lines), and `toxicity` (a warning-band pattern erased into the shape above a
+threshold) — the first time those Milestone 6 genes have had a visible effect beyond predation
+math. `metabolismRate` also now drives tail fin size, a creative stand-in for SPEC.md §5.3's
+undefined "tail and fin sizes" gene idea rather than adding a new gene just for cosmetics — a fast
+fish looking like it has a bigger tail is a reasonable reading of "faster ... movement" made
+visible. No gene changed *mechanically*; this only changed what already-existing genes look like.
+
 See `SPEC.md` §5.3 for the full long-term gene list this will keep drawing from.

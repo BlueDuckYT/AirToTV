@@ -132,6 +132,8 @@ class FishSystemReproductionTest {
         assertEquals(fish.fishId(0), fish.parentAId(1));
         assertEquals(FishPopulation.NO_PARENT, fish.parentBId(1));
         assertEquals(fish.generation(0) + 1, fish.generation(1));
+        assertTrue(fish.childrenCount(0) >= 1,
+            "parent's cumulative childrenCount (SPEC.md §7.3 inspector) should reflect the birth");
     }
 
     @Test

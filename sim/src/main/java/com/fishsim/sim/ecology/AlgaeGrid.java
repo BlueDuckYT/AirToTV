@@ -116,6 +116,16 @@ public final class AlgaeGrid {
         return energy[index(cx, cy)];
     }
 
+    /**
+     * Snapshot/restore only (SPEC.md §7.4) — directly overwrites a cell, bypassing growth,
+     * diffusion, and eating accounting entirely. Not used anywhere in the normal per-tick
+     * simulation flow; every other mutator in this class is capped/conserving by construction
+     * (see the class doc), and restoring a previously-captured value doesn't need that.
+     */
+    public void setEnergyAt(int cx, int cy, double value) {
+        energy[index(cx, cy)] = Math.max(0, value);
+    }
+
     public int cellX(double worldX) {
         return clampX((int) Math.floor(worldX / cellSize));
     }

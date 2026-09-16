@@ -86,6 +86,7 @@ class FishSystemPredationTest {
 
         assertEquals(1, fish.count(), "prey should have been eaten");
         assertTrue(fish.energy(0) > 10.0, "predator should have gained energy from the kill: " + fish.energy(0));
+        assertEquals(1, fish.killCount(0), "predator's cumulative killCount (SPEC.md §7.3 inspector) should record the kill");
     }
 
     @Test

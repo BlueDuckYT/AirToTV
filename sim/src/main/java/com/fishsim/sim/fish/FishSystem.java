@@ -129,6 +129,10 @@ public final class FishSystem {
                 fish.spawn(childX, childY, eggEnergy, childGenome, parentAId, parentBId, childGeneration, birthSpecies);
             }
             fish.setEnergy(i, fish.energy(i) - totalCost);
+            fish.addChildren(i, clutchSize);
+            if (mate >= 0) {
+                fish.addChildren(mate, clutchSize);
+            }
         }
     }
 
@@ -318,6 +322,7 @@ public final class FishSystem {
         algae.add(cx, cy, digestionLeftover * config.corpseReturnFraction, algaeConfig.maxEnergyPerCell);
 
         fish.setEnergy(prey, -1); // mark dead; the caller's cleanup pass removes it
+        fish.addKill(predator);
     }
 
     private void rebuildSpatialHash(FishPopulation fish) {

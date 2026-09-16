@@ -11,6 +11,8 @@ to the defaults below. `configs/default.json` is the baseline preset.
 | `worldHeight` | double | `1000.0` | World height in world units. |
 | `seed` | long | `1` | Default RNG seed (SPEC.md §3.3), used unless something overrides it (e.g. the headless runner's `--seed` flag). |
 | `maxTicksPerFrame` | int | `10` | Safety cap on how many ticks a single real-time frame will simulate, so a stalled frame (GC pause, debugger breakpoint) can't spiral into simulating forever trying to catch up. Does not apply to `MAX` speed mode, which is time-budgeted instead (see `docs/ARCHITECTURE.md`). |
+| `historySampleIntervalTicks` | long | `20` | How often (ticks) `World`'s in-memory `PopulationHistory` samples for the live population/trait graphs (SPEC.md §7.3, Milestone 8). |
+| `historyMaxSamples` | int | `3000` | Ring-buffer capacity for `PopulationHistory`; older samples are dropped once full, so memory stays bounded regardless of run length. |
 
 ## `algae` (SPEC.md §4.2)
 

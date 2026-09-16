@@ -22,6 +22,12 @@ import java.util.Arrays;
  * {@code speedMultiplier} is likewise cached: it's metabolismRate relative to the registry
  * default, the modeled upside of a high metabolism (SPEC.md §5.3: "faster energy use, faster ...
  * movement") that offsets its energy cost (Milestone 4 — see docs/DECISIONS.md).
+ *
+ * {@link #killCount}/{@link #childrenCount} (Milestone 8) are cumulative lifetime counters for
+ * the inspector panel (SPEC.md §7.3: "children count, kills") — they survive a swap-remove like
+ * every other field, but are lost like everything else here once the fish itself dies; the point
+ * is showing a living fish's own history, not building a permanent record (that's `species.json`'s
+ * job at the species level).
  */
 public final class FishPopulation {
 
@@ -49,6 +55,8 @@ public final class FishPopulation {
     private int[] generation;
     private int[] speciesId;
     private int[] birthSpeciesId;
+    private int[] killCount;
+    private int[] childrenCount;
 
     private int count;
     private long nextFishId = 0;
@@ -72,6 +80,8 @@ public final class FishPopulation {
         generation = new int[capacity];
         speciesId = new int[capacity];
         birthSpeciesId = new int[capacity];
+        killCount = new int[capacity];
+        childrenCount = new int[capacity];
     }
 
     /**
@@ -108,6 +118,8 @@ public final class FishPopulation {
         this.generation[i] = generation;
         this.speciesId[i] = NO_SPECIES;
         this.birthSpeciesId[i] = birthSpeciesId;
+        this.killCount[i] = 0;
+        this.childrenCount[i] = 0;
         return i;
     }
 
@@ -132,6 +144,8 @@ public final class FishPopulation {
             generation[i] = generation[last];
             speciesId[i] = speciesId[last];
             birthSpeciesId[i] = birthSpeciesId[last];
+            killCount[i] = killCount[last];
+            childrenCount[i] = childrenCount[last];
         }
         genome[last] = null; // let the dead slot's genome be garbage collected
     }
@@ -158,6 +172,8 @@ public final class FishPopulation {
         generation = Arrays.copyOf(generation, newCapacity);
         speciesId = Arrays.copyOf(speciesId, newCapacity);
         birthSpeciesId = Arrays.copyOf(birthSpeciesId, newCapacity);
+        killCount = Arrays.copyOf(killCount, newCapacity);
+        childrenCount = Arrays.copyOf(childrenCount, newCapacity);
     }
 
     public int count() {
@@ -259,6 +275,29 @@ public final class FishPopulation {
     /** The species this fish's parent(s) belonged to at the time it was born — fixed forever, unlike {@link #speciesId}. */
     public int birthSpeciesId(int i) {
         return birthSpeciesId[i];
+    }
+
+    /** Successful predation attacks this fish has landed, since birth (SPEC.md §7.3 inspector). */
+    public int killCount(int i) {
+        return killCount[i];
+    }
+
+    public void addKill(int i) {
+        addKills(i, 1);
+    }
+
+    /** Bulk variant for restoring a saved count (SPEC.md §7.4 snapshot/restore), not used by ordinary per-tick predation. */
+    public void addKills(int i, int count) {
+        killCount[i] += count;
+    }
+
+    /** Offspring this fish has produced, since birth (SPEC.md §7.3 inspector). */
+    public int childrenCount(int i) {
+        return childrenCount[i];
+    }
+
+    public void addChildren(int i, int count) {
+        childrenCount[i] += count;
     }
 
     public double totalEnergy() {
