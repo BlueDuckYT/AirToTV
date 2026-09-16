@@ -12,6 +12,9 @@ import java.util.Arrays;
  * Fish are identified purely by their current array index. {@link #remove} is swap-remove
  * (the last alive fish's data replaces the removed slot), so an index is only stable within a
  * tick, not across one — nothing outside a single {@code World.step()} should hold onto one.
+ * {@link #fishId} is different: a permanent, never-reused identity assigned at spawn, for
+ * lineage tracking (SPEC.md §4.7: "every fish records parent IDs, generation number, and species
+ * ID at birth") that has to survive index churn.
  *
  * Body mass and metabolism rate are gene-driven (SPEC.md §5) but fixed at birth (no growth model
  * yet), so they're read out of the genome once in {@link #spawn} and cached in plain arrays —
@@ -21,6 +24,12 @@ import java.util.Arrays;
  * movement") that offsets its energy cost (Milestone 4 — see docs/DECISIONS.md).
  */
 public final class FishPopulation {
+
+    /** Not a real species id; means "unassigned" until the first species reclustering pass runs. */
+    public static final int NO_SPECIES = -1;
+
+    /** Not a real fish id; means "no parent" (a founder, or the asexual/sexual off-partner that doesn't apply). */
+    public static final long NO_PARENT = -1L;
 
     private double[] x;
     private double[] y;
@@ -33,7 +42,16 @@ public final class FishPopulation {
     private double[] speedMultiplier;
     private long[] age;
     private Genome[] genome;
+
+    private long[] fishId;
+    private long[] parentAId;
+    private long[] parentBId;
+    private int[] generation;
+    private int[] speciesId;
+    private int[] birthSpeciesId;
+
     private int count;
+    private long nextFishId = 0;
 
     public FishPopulation(int initialCapacity) {
         int capacity = Math.max(1, initialCapacity);
@@ -48,10 +66,28 @@ public final class FishPopulation {
         speedMultiplier = new double[capacity];
         age = new long[capacity];
         genome = new Genome[capacity];
+        fishId = new long[capacity];
+        parentAId = new long[capacity];
+        parentBId = new long[capacity];
+        generation = new int[capacity];
+        speciesId = new int[capacity];
+        birthSpeciesId = new int[capacity];
     }
 
-    /** Adds a new fish at rest, deriving its body mass and metabolism rate from its genome, and returns its index. */
+    /**
+     * Convenience spawn with no recorded lineage (no parents, generation 0, no species yet) —
+     * for world-init founders and for tests that don't care about lineage bookkeeping.
+     */
     public int spawn(double x, double y, double energy, Genome genome) {
+        return spawn(x, y, energy, genome, NO_PARENT, NO_PARENT, 0, NO_SPECIES);
+    }
+
+    /**
+     * Adds a new fish at rest, deriving its body mass and metabolism rate from its genome, and
+     * returns its index. {@code parentBId} is {@link #NO_PARENT} for asexual reproduction.
+     */
+    public int spawn(double x, double y, double energy, Genome genome,
+                      long parentAId, long parentBId, int generation, int birthSpeciesId) {
         ensureCapacity(count + 1);
         int i = count++;
         this.x[i] = x;
@@ -66,6 +102,12 @@ public final class FishPopulation {
         this.speedMultiplier[i] = metabolism / GeneRegistry.METABOLISM_RATE_DEFAULT;
         this.age[i] = 0;
         this.genome[i] = genome;
+        this.fishId[i] = nextFishId++;
+        this.parentAId[i] = parentAId;
+        this.parentBId[i] = parentBId;
+        this.generation[i] = generation;
+        this.speciesId[i] = NO_SPECIES;
+        this.birthSpeciesId[i] = birthSpeciesId;
         return i;
     }
 
@@ -84,6 +126,12 @@ public final class FishPopulation {
             speedMultiplier[i] = speedMultiplier[last];
             age[i] = age[last];
             genome[i] = genome[last];
+            fishId[i] = fishId[last];
+            parentAId[i] = parentAId[last];
+            parentBId[i] = parentBId[last];
+            generation[i] = generation[last];
+            speciesId[i] = speciesId[last];
+            birthSpeciesId[i] = birthSpeciesId[last];
         }
         genome[last] = null; // let the dead slot's genome be garbage collected
     }
@@ -104,6 +152,12 @@ public final class FishPopulation {
         speedMultiplier = Arrays.copyOf(speedMultiplier, newCapacity);
         age = Arrays.copyOf(age, newCapacity);
         genome = Arrays.copyOf(genome, newCapacity);
+        fishId = Arrays.copyOf(fishId, newCapacity);
+        parentAId = Arrays.copyOf(parentAId, newCapacity);
+        parentBId = Arrays.copyOf(parentBId, newCapacity);
+        generation = Arrays.copyOf(generation, newCapacity);
+        speciesId = Arrays.copyOf(speciesId, newCapacity);
+        birthSpeciesId = Arrays.copyOf(birthSpeciesId, newCapacity);
     }
 
     public int count() {
@@ -175,6 +229,36 @@ public final class FishPopulation {
 
     public Genome genome(int i) {
         return genome[i];
+    }
+
+    public long fishId(int i) {
+        return fishId[i];
+    }
+
+    public long parentAId(int i) {
+        return parentAId[i];
+    }
+
+    public long parentBId(int i) {
+        return parentBId[i];
+    }
+
+    public int generation(int i) {
+        return generation[i];
+    }
+
+    /** Current species assignment, updated by species reclustering; {@link #NO_SPECIES} until the first pass. */
+    public int speciesId(int i) {
+        return speciesId[i];
+    }
+
+    public void setSpeciesId(int i, int value) {
+        speciesId[i] = value;
+    }
+
+    /** The species this fish's parent(s) belonged to at the time it was born — fixed forever, unlike {@link #speciesId}. */
+    public int birthSpeciesId(int i) {
+        return birthSpeciesId[i];
     }
 
     public double totalEnergy() {

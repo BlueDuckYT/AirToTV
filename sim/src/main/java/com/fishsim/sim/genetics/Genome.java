@@ -50,4 +50,21 @@ public final class Genome {
         }
         return new Genome(child);
     }
+
+    /**
+     * Blended crossover (SPEC.md §4.7 sexual reproduction: "uniform or blended crossover of
+     * parent genomes, then mutation" — this is the blended kind). Each gene independently gets
+     * its own random blend weight between the two parents, rather than one weight for the whole
+     * genome, so a child isn't just "80% parent A" — it can inherit mostly-A on one trait and
+     * mostly-B on another. Mutation is a separate step ({@link #mutate}), same as asexual
+     * reproduction, so both paths share one mutation implementation.
+     */
+    public Genome crossoverWith(Genome other, Rng rng) {
+        float[] child = new float[values.length];
+        for (int i = 0; i < child.length; i++) {
+            float weight = (float) rng.nextDouble();
+            child[i] = values[i] * weight + other.values[i] * (1 - weight);
+        }
+        return new Genome(child);
+    }
 }

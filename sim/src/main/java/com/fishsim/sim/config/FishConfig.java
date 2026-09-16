@@ -134,6 +134,27 @@ public final class FishConfig {
     /** Multiplier applied to energy gained from a cannibalistic catch (SPEC.md §4.8: "can be allowed but penalized"). */
     public double cannibalismEnergyMultiplier = 0.5;
 
+    // --- Sexual reproduction and mate choice (SPEC.md §4.7, Milestone 7) ---
+
+    /** How far (world units) a fish scans for a mate when attempting sexual reproduction. */
+    public double mateSearchRadius = 40.0;
+
+    /**
+     * Genetic distance (SPEC.md §5.2) above which two fish are incompatible and cannot produce
+     * offspring together — "what makes species real rather than just visual clusters" (SPEC.md
+     * §4.7). Independent of {@code species.compatibilityThreshold}: that one governs clustering
+     * for phylogeny bookkeeping, this one governs whether mating can actually happen. They're
+     * usually set close together, but keeping them separate config knobs lets one be tuned
+     * without silently moving the other.
+     */
+    public double matingCompatibilityDistanceThreshold = 0.15;
+
+    /** Widest acceptable hue distance from matePreferenceHue, at matePreferenceStrength = 0 (totally indifferent). */
+    public double matingHueToleranceMax = 0.5;
+
+    /** Narrowest acceptable hue distance from matePreferenceHue, at matePreferenceStrength = 1 (maximally picky). */
+    public double matingHueToleranceMin = 0.05;
+
     public double wanderWeight = 30.0;
     /**
      * Std. dev. (radians) of the per-tick random walk applied to each fish's wander heading.
@@ -182,6 +203,12 @@ public final class FishConfig {
         requireRange01("fish.corpseReturnFraction", corpseReturnFraction);
         requireNonNegative("fish.cannibalismGeneticDistanceThreshold", cannibalismGeneticDistanceThreshold);
         requireRange01("fish.cannibalismEnergyMultiplier", cannibalismEnergyMultiplier);
+        requirePositive("fish.mateSearchRadius", mateSearchRadius);
+        requireNonNegative("fish.matingCompatibilityDistanceThreshold", matingCompatibilityDistanceThreshold);
+        requireNonNegative("fish.matingHueToleranceMin", matingHueToleranceMin);
+        if (matingHueToleranceMax < matingHueToleranceMin) {
+            throw new IllegalArgumentException("fish.matingHueToleranceMax must be >= matingHueToleranceMin");
+        }
         requireNonNegative("fish.wanderWeight", wanderWeight);
         requireNonNegative("fish.wanderJitter", wanderJitter);
         requireNonNegative("fish.seekFoodWeight", seekFoodWeight);

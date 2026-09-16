@@ -3,12 +3,16 @@
 Milestone 3 (Genetics) introduces the gene registry, starting with six genes; Milestone 5 added
 two more (`optimalTemperature`, `temperatureTolerance`); Milestone 6 added seven predation genes
 (`dietPosition`, `mouthSize`, `jawStrength`, `armor`, `spines`, `toxicity`,
-`preyColorPreference`). All are registered in `com.fishsim.sim.genetics.GeneRegistry.STANDARD`
+`preyColorPreference`); Milestone 7 added three reproduction genes (`sexualReproductionTendency`,
+`matePreferenceHue`, `matePreferenceStrength`). All are registered in
+`com.fishsim.sim.genetics.GeneRegistry.STANDARD`
 (`sim/src/main/java/com/fishsim/sim/genetics/GeneRegistry.java`), in the order below — that
-registration order is a gene's index into every `Genome`'s value array (SPEC.md §5.1).
+registration order is a gene's index into every `Genome`'s value array (SPEC.md §5.1). The
+registry now has 18 genes total.
 
-Genomes are haploid; reproduction is asexual-only so far (clone + mutation, SPEC.md §4.7).
-Sexual reproduction arrives in Milestone 7.
+Genomes are haploid. Reproduction is per-event asexual (clone + mutation) or sexual (find a
+mate, blended crossover + mutation, SPEC.md §4.7), chosen by each fish's own
+`sexualReproductionTendency` gene — see "What Milestone 7 added" below.
 
 **"Predators are not a separate class" (SPEC.md §4.8).** Every fish carries all of the genes
 below, predation ones included. `dietPosition` near 0 makes the rest mostly moot in practice (a
@@ -37,6 +41,9 @@ selection against them showed.
 | `spines` | morphology | `[0, 1]` | `0.05` | Also reduces catch probability (SPEC.md §4.8: "can injure or deter"), independent of armor. | Small constant energy tax every tick (`spinesUpkeepCoefficient`), same reasoning as `jawStrength`. |
 | `toxicity` | physiology | `[0, 1]` | `0.05` | Damages an attacker that successfully catches and eats this fish, proportional to this value (`toxicityDamageCoefficient`, SPEC.md §4.8). | Significant constant energy tax every tick (`toxicityUpkeepCoefficient`, SPEC.md §5.3: "significant energy cost") — producing/storing toxin isn't free just because it hasn't been used. |
 | `preyColorPreference` | diet | `[0, 1]` | `0.55` | Hue this fish's hunting "search image" is tuned to; prey with a close `bodyHue` are more likely to be noticed, on top of camouflage contrast (SPEC.md §4.8, user-requested). | Mirrors `matePreferenceHue`'s cost pattern (SPEC.md §5.3): tuning to one hue means missing prey of other hues, not a free detection upgrade. |
+| `sexualReproductionTendency` | reproduction | `[0, 1]` | `0.5` | Per-reproduction-event probability (SPEC.md §4.7) of attempting sexual reproduction (find a compatible, willing, preferred mate; blended crossover; then mutate) instead of asexual (clone self; then mutate). | Asexual always succeeds. Sexual can fail outright — no mate found in range this tick means the whole reproduction attempt is skipped, no fallback — so leaning sexual costs real missed reproduction opportunities whenever mates are scarce (SPEC.md §5.3: "asexual = fast, less variation"). |
+| `matePreferenceHue` | reproduction | `[0, 1]` | `0.55` | The `bodyHue` this fish's mate search is tuned to prefer (assortative mating, SPEC.md §4.7: "critical for sympatric speciation"). | Combined with `matePreferenceStrength`, narrows the pool of acceptable mates — see below. |
+| `matePreferenceStrength` | reproduction | `[0, 1]` | `0.3` | How strictly `matePreferenceHue` is enforced: interpolates the acceptable hue window between `fish.matingHueToleranceMax` (loose) and `fish.matingHueToleranceMin` (strict). | A pickier fish (higher strength) rejects more otherwise-willing, otherwise-compatible candidates, so it reproduces sexually less often — pickiness is a real cost, not a free filter. |
 
 ## Predation (SPEC.md §4.8, Milestone 6)
 
@@ -58,6 +65,38 @@ out-reproduced over generations by predators whose `preyColorPreference` happens
 from that hue. This is a real, if slow, selection pressure, not a scripted one; a dedicated
 toxin-wariness gene would strengthen it and is a natural extension if aposematism turns out not
 to emerge readily on its own.
+
+## What Milestone 7 added: sexual reproduction, mate choice, and species
+
+`FishSystem.reproduce()` now branches per reproduction event (not per fish or per tick): a coin
+flip against the parent's own `sexualReproductionTendency` gene picks asexual or sexual. Sexual
+reproduction calls `findMate()`, which requires a candidate within `fish.mateSearchRadius` to be
+simultaneously:
+
+- **willing** — itself above its own `reproductionEnergyThreshold`;
+- **compatible** — genetic distance (SPEC.md §5.2) within `fish.matingCompatibilityDistanceThreshold`,
+  "what makes species real rather than just visual clusters" (SPEC.md §4.7); and
+- **preferred** — within the searching fish's own `matePreferenceHue`/`matePreferenceStrength`
+  window, i.e. assortative mating.
+
+If no candidate clears all three, the reproduction attempt is simply skipped that tick — there is
+**no asexual fallback** when a sexual attempt fails to find a mate. That's a deliberate design
+choice, not an oversight: it's the only place `sexualReproductionTendency`'s cost actually shows
+up (SPEC.md §5.3 calls out "asexual = fast, less variation" as the tradeoff), and a fallback would
+erase it entirely. Preference-matching is one-sided per initiator (the searching fish's own
+preference gates candidates; the reverse isn't checked when the *other* fish later gets its own
+turn to reproduce), matching how the searching fish's `findMate()` scan already only evaluates
+compatibility/willingness from its own perspective.
+
+`com.fishsim.sim.species.SpeciesTracker` clusters the living population into species every
+`species.reclusterIntervalTicks`, threshold-based (NEAT-style) against each species' representative
+genome (a running centroid, not a fixed founder snapshot) within `species.compatibilityThreshold`.
+Every fish records its `birthSpeciesId` at spawn time (its parent's species when it was born, or
+its parent species' successor if reclustering has run since); when a fish's genome no longer
+matches any existing species, it founds a new one whose `parentSpeciesId` is that recorded
+`birthSpeciesId` — phylogeny is derived from lineage, not guessed from genetic distance at
+clustering time. See `docs/ARCHITECTURE.md` for the clustering algorithm's bootstrap-pass subtlety
+and `docs/DECISIONS.md` for the bug it took to get there.
 
 ## What Milestone 4 changed, and what selection actually did with it
 
@@ -110,9 +149,23 @@ something to loosen until it's green again.
   `mouthSize` alone already creates a real tradeoff (bigger mouth reaches more potential prey but
   costs nothing extra to have, so there's no pressure *against* a large mouth on its own besides
   what bodyLength already costs).
-- **Cannibalism penalty uses genetic distance as a species proxy**, not an actual species concept
-  (Milestone 7). See `docs/DECISIONS.md`.
+- **Cannibalism penalty still uses raw genetic distance, not the `speciesId` a fish now actually
+  carries.** Milestone 7 added a real species concept (`com.fishsim.sim.species`), but
+  `resolveKill()` wasn't switched over to check `fish.speciesId(predator) == fish.speciesId(prey)`
+  — species membership only updates every `species.reclusterIntervalTicks`, so it can lag a fast
+  lineage split, while genetic distance is always current. Worth revisiting once it's clear which
+  staleness matters more in practice.
 - **Corpses return to the *same* algae/plant food grid**, not a distinct detritus food type. See
   `docs/DECISIONS.md`.
+- **Only "new species" and "extinction" are logged as `SpeciesEvent`s.** SPEC.md §6 also lists
+  "first carnivore lineage, population crash, barrier-caused divergence" as notable events worth
+  logging; not implemented yet — would need dedicated detection logic (e.g. tracking whether any
+  species' representative `dietPosition` has crossed `fish.minCarnivoryToHunt` for the first time)
+  rather than falling out of clustering the way new-species/extinction do.
+- **`species.json` records only the current representative genome, not a history of snapshots
+  over time.** SPEC.md §6 asks for "representative genome snapshots over time"; `Species` only
+  keeps its latest centroid (overwritten every reclustering pass). A full history would need
+  either a snapshot log per species or periodic archiving — not needed until the UI's phylogenetic
+  tree (Milestone 8) has something to actually show it with.
 
 See `SPEC.md` §5.3 for the full long-term gene list this will keep drawing from.

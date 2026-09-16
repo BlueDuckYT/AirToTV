@@ -73,7 +73,17 @@ public final class FishSystem {
         }
     }
 
+    /**
+     * SPEC.md §4.7: asexual (clone + mutate) or sexual (find a compatible, willing, preferred
+     * mate; crossover + mutate) reproduction, chosen per event by the parent's own
+     * sexualReproductionTendency gene. Sexual reproduction that fails to find a mate simply
+     * skips this tick rather than falling back to asexual — that's the gene's real cost (SPEC.md
+     * §5.3: "asexual = fast, less variation"), not a flat energy tax.
+     */
     private void reproduce(FishPopulation fish, FishConfig config, GeneticsConfig geneticsConfig, Rng rng) {
+        // Positions moved since the top-of-tick rebuild; mate search needs current positions.
+        rebuildSpatialHash(fish);
+
         int countBeforeBirths = fish.count();
         for (int i = 0; i < countBeforeBirths; i++) {
             if (fish.count() >= config.maxPopulation) {
@@ -91,18 +101,83 @@ public final class FishSystem {
                 continue; // reproducing now would kill the parent outright; wait for more energy
             }
 
+            int mate = -1;
+            double sexualTendency = parent.get(GeneRegistry.SEXUAL_REPRODUCTION_TENDENCY_INDEX);
+            if (rng.nextDouble() < sexualTendency) {
+                mate = findMate(i, fish, config);
+                if (mate < 0) {
+                    continue; // no willing, compatible, preferred mate in range this tick
+                }
+            }
+
             double px = fish.x(i);
             double py = fish.y(i);
+            long parentAId = fish.fishId(i);
+            long parentBId = mate >= 0 ? fish.fishId(mate) : FishPopulation.NO_PARENT;
+            int childGeneration = fish.generation(i) + 1;
+            int birthSpecies = fish.speciesId(i);
             for (int c = 0; c < clutchSize; c++) {
-                Genome childGenome = parent.mutate(GeneRegistry.STANDARD, geneticsConfig, rng);
+                // Each clutch member is an independent crossover, not clutch-mates sharing one -
+                // real siblings from one mating are genetically distinct from each other too.
+                Genome childGenome = mate >= 0
+                    ? parent.crossoverWith(fish.genome(mate), rng).mutate(GeneRegistry.STANDARD, geneticsConfig, rng)
+                    : parent.mutate(GeneRegistry.STANDARD, geneticsConfig, rng);
                 double angle = rng.nextDouble(0, Math.PI * 2);
                 double radius = rng.nextDouble(0, config.reproductionScatterRadius);
                 double childX = clamp(px + Math.cos(angle) * radius, 0, worldWidth);
                 double childY = clamp(py + Math.sin(angle) * radius, 0, worldHeight);
-                fish.spawn(childX, childY, eggEnergy, childGenome);
+                fish.spawn(childX, childY, eggEnergy, childGenome, parentAId, parentBId, childGeneration, birthSpecies);
             }
             fish.setEnergy(i, fish.energy(i) - totalCost);
         }
+    }
+
+    /**
+     * SPEC.md §4.7: a mate must be "willing" (itself reproductively ready), "compatible"
+     * (genetic distance within threshold — "what makes species real rather than just visual
+     * clusters"), and preferred (within this fish's matePreferenceHue/Strength window —
+     * assortative mating, "critical for sympatric speciation"). Returns the most-preferred
+     * eligible candidate in range, or -1 if none qualify.
+     */
+    private int findMate(int self, FishPopulation fish, FishConfig config) {
+        double px = fish.x(self);
+        double py = fish.y(self);
+        Genome selfGenome = fish.genome(self);
+        float preference = selfGenome.get(GeneRegistry.MATE_PREFERENCE_HUE_INDEX);
+        float strength = selfGenome.get(GeneRegistry.MATE_PREFERENCE_STRENGTH_INDEX);
+        double hueTolerance = config.matingHueToleranceMax
+            - strength * (config.matingHueToleranceMax - config.matingHueToleranceMin);
+
+        neighborBuffer.clear();
+        spatialHash.queryRadius(px, py, config.mateSearchRadius, fish.xs(), fish.ys(), neighborBuffer);
+
+        int best = -1;
+        double bestHueDistance = Double.MAX_VALUE;
+        for (int n = 0; n < neighborBuffer.size(); n++) {
+            int candidate = neighborBuffer.get(n);
+            if (candidate == self) {
+                continue;
+            }
+            Genome candidateGenome = fish.genome(candidate);
+            double candidateThreshold = candidateGenome.get(GeneRegistry.REPRODUCTION_ENERGY_THRESHOLD_INDEX);
+            if (fish.energy(candidate) < candidateThreshold) {
+                continue; // not "willing" - not itself reproductively ready
+            }
+            double distance = GeneticDistance.distance(selfGenome, candidateGenome, GeneRegistry.STANDARD);
+            if (distance > config.matingCompatibilityDistanceThreshold) {
+                continue; // not "compatible"
+            }
+            float candidateHue = candidateGenome.get(GeneRegistry.BODY_HUE_INDEX);
+            double hueDistance = hueDistance(preference, candidateHue);
+            if (hueDistance > hueTolerance) {
+                continue; // not preferred enough for this fish's pickiness
+            }
+            if (hueDistance < bestHueDistance) {
+                bestHueDistance = hueDistance;
+                best = candidate;
+            }
+        }
+        return best;
     }
 
     private static double clamp(double v, double min, double max) {

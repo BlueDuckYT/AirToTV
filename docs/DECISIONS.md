@@ -300,3 +300,81 @@ neighbor scan every tick (SPEC.md §4.8 requires this go through the spatial has
 other neighbor query — see SPEC.md §4.4). Still comfortably above the 30 ticks/sec real-time
 target (SPEC.md §10), so not addressed now, but a natural target for Milestone 10's dedicated
 performance pass alongside the Milestone 3 clustering issue it compounds.
+
+## Milestone 7
+
+**No asexual fallback when a sexual mate search fails.** The obvious "nicer" behavior would be:
+if `findMate()` finds nobody suitable this tick, just clone-and-mutate instead of skipping the
+reproduction attempt entirely. Deliberately not done — SPEC.md §5.3 frames the asexual/sexual
+tradeoff as "asexual = fast, less variation" vs. sexual's cost being real but conditional; a
+silent fallback would make `sexualReproductionTendency` free to lean all the way toward 1 with no
+downside, since it could never actually fail to reproduce. The cost only shows up when mates are
+genuinely scarce (spatially isolated, or genetically/hue-incompatible with everyone nearby), which
+is exactly the condition SPEC.md §4.7 wants mate choice to create real evolutionary pressure
+around.
+
+**Mate preference is one-sided per initiator, not mutual consent.** `findMate()` only checks the
+*searching* fish's own `matePreferenceHue`/`matePreferenceStrength` against candidates; it doesn't
+also require the candidate to independently prefer the searcher back. True mutual mate choice
+would need each candidate's own preference re-evaluated against the searcher, doubling the check
+and raising a symmetry question (whose preference wins if they disagree, and does "no" from either
+side veto the whole attempt, given `findMate()` already only returns one best candidate per
+initiator?) that SPEC.md doesn't specify. One-sided initiator preference still delivers the
+"critical for sympatric speciation" (SPEC.md §4.7) result — assortative mating still emerges,
+since *every* fish that reproduces sexually applies this filter as an initiator sooner or later —
+just with a simpler, unambiguous rule. Revisit if one-sidedness turns out to under-produce
+speciation in practice.
+
+**`SpeciesTracker`'s first implementation only clustered against species that existed *before*
+the current reclustering pass**, via a `findMatchingSpecies` bound to a snapshot `existingCount`
+taken at the start of `recluster()`. This broke the very first pass in the most visible way
+possible: with zero pre-existing species, every single fish failed to match anything and founded
+its own singleton species — a 100-fish uniform population produced 100 species instead of 1
+(`SpeciesTrackerTest.oneUniformPopulationFormsOneSpecies` failed with `expected:<1> but
+was:<100>`, and the two-cluster test similarly reported far more species than 2). Fixed by
+switching the centroid/count accumulators from fixed-size arrays sized off the pre-pass snapshot
+to growable `List<double[]>`/`List<Integer>`, and matching against `allSpecies.size()` live —
+so a fish can match a species founded by an earlier fish in the *same* pass. This is the standard
+behavior in NEAT-style speciation (new species become immediately available within the same
+generation's assignment pass) and SPEC.md §11's explicit test ("two clearly separated gene
+clusters are detected as two species") only passes with it.
+
+**`WorldSelectionTest` broke again, for a genuinely new reason this time: RNG-sequence
+sensitivity from a new gene, not a scarcity-tuning issue.** Adding `sexualReproductionTendency`
+means every reproduction-eligible fish now consumes one extra `rng.nextDouble()` per tick (the
+asexual/sexual coin flip) even when the registry default (0.5) or an explicitly-zeroed value
+never actually triggers sexual behavior — the draw still happens, shifting every subsequent
+random number in the simulation's single deterministic stream (SPEC.md §3.3) from that point on.
+Over tens of thousands of ticks this compounds into a measurably different population trajectory,
+even though nothing about the *intended* asexual-only behavior changed. Fixed by explicitly
+zeroing `SEXUAL_REPRODUCTION_TENDENCY_INDEX` on both founder genotypes in the test (removing the
+new draw from its critical path) and further reducing algae abundance
+(`maxEnergyPerCell` 0.5→0.25, `growthRate` 0.01→0.005) to restore a clear, fast-converging
+scarcity signal. This is now the second time a new RNG consumption point has silently perturbed
+this test (see Milestone 6's entry above) — the lesson generalizes: *any* new
+`rng.nextDouble()`/`nextGaussian()` call added anywhere in the per-tick path, even a 0%-probability
+check that never "does" anything, is a determinism-affecting change to every long-running test,
+not a no-op.
+
+**`FishSystemReproductionTest` needed six separate fixes to isolate what it actually meant to
+test**, all found by running it and reading the failure, not by inspection beforehand: (1) an
+invented `FishConfig.reproductionEnergyThreshold` field that doesn't exist (it's a gene, not a
+config value) — removed; (2) an `AlgaeConfig` passed into `step()` that didn't match the
+`AlgaeGrid`'s own construction config, an inconsistency that could corrupt corpse-return math —
+fixed by sharing one config object for both; (3)/(5) tests that didn't force every fish's
+`sexualReproductionTendency`/`matePreferenceHue` explicitly, so registry defaults let a fish
+independently self-clone or accept a mate the test meant to be rejected, confounding "no offspring
+should result" assertions; (4) a mate-compatibility test whose two genotypes' `bodyLength` values
+(0.6 vs. 2.0) computed to a genetic distance (≈0.157) that *exceeded*
+`matingCompatibilityDistanceThreshold` (0.15) purely by accident of the registry now having 18
+genes to average across, making "compatible" fish actually incompatible — narrowed to 0.8/1.6
+(≈0.09); (6) the most subtle: `geneticallyIncompatibleFishDoNotInterbreed` kept losing a fish it
+expected to survive, which turned out to be **predation silently active** in a test that never
+intended to exercise it — the registry's `dietPosition` default (0.15) exceeds
+`fish.minCarnivoryToHunt`'s default (0.1), so any reproduction-focused test that doesn't
+explicitly disable hunting risks one fish quietly eating the other. Fixed by adding
+`config.minCarnivoryToHunt = 2.0` (unreachable by any registry-default `dietPosition`) to the
+test's shared config helper. The general lesson from both this and the `WorldSelectionTest` RNG
+issue: a test written to isolate one mechanic (reproduction) can be silently confounded by an
+*unrelated* mechanic (predation) that a later milestone turned on by default — worth an explicit
+"what else is on by default" check whenever a new milestone's registry defaults change.

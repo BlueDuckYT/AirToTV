@@ -12,6 +12,7 @@ import com.fishsim.sim.fish.FishSystem;
 import com.fishsim.sim.genetics.GeneRegistry;
 import com.fishsim.sim.genetics.Genome;
 import com.fishsim.sim.rng.Rng;
+import com.fishsim.sim.species.SpeciesTracker;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -34,6 +35,7 @@ public final class World {
     private final Environment environment;
     private final FishPopulation fish;
     private final FishSystem fishSystem;
+    private final SpeciesTracker speciesTracker;
     private long tick = 0;
 
     // A running mix of tick count, RNG draws, and now population/energy state, folded together
@@ -49,6 +51,7 @@ public final class World {
         this.environment = buildEnvironment(config);
         this.fish = new FishPopulation(Math.max(64, config.fish.initialCount));
         this.fishSystem = new FishSystem(config.worldWidth, config.worldHeight, config.fish);
+        this.speciesTracker = new SpeciesTracker();
         this.stateHash = seed;
 
         int spawned = 0;
@@ -99,11 +102,13 @@ public final class World {
 
         algae.step(config.algae, environment);
         fishSystem.step(fish, algae, config.algae, environment, config.fish, config.genetics, rng, 1.0 / config.tickRate);
+        speciesTracker.maybeRecluster(tick, fish, config.species);
 
         long draw = rng.nextLong();
         stateHash = mix(stateHash ^ draw, tick);
         stateHash = mix(stateHash ^ fish.count(), Double.doubleToLongBits(fish.totalEnergy()));
         stateHash = mix(stateHash, Double.doubleToLongBits(algae.totalEnergy()));
+        stateHash = mix(stateHash ^ speciesTracker.livingSpeciesCount(), speciesTracker.allSpecies().size());
     }
 
     private static long mix(long a, long b) {
@@ -136,6 +141,10 @@ public final class World {
 
     public Environment getEnvironment() {
         return environment;
+    }
+
+    public SpeciesTracker getSpeciesTracker() {
+        return speciesTracker;
     }
 
     /** Total energy currently held by fish plus algae — a debug conservation check (SPEC.md §4.1). */

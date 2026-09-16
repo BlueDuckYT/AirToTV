@@ -71,4 +71,53 @@ class GenomeTest {
         assertTrue(Math.abs(mean) < 0.1, "expected ~zero mean, got " + mean);
         assertTrue(Math.abs(stdDev - 2.0) < 0.1, "expected stddev ~2.0, got " + stdDev);
     }
+
+    /** SPEC.md §11: "Crossover produces valid genomes." SPEC.md §4.7: blended crossover. */
+    @Test
+    void crossoverStaysWithinEachParentsRangeAndBothGeneRanges() {
+        GeneRegistry registry = new GeneRegistry();
+        registry.register(new GeneDef("g", "G", "test", -10f, 10f, 0f, 1f, ""));
+
+        Genome low = new Genome(new float[]{-5f});
+        Genome high = new Genome(new float[]{7f});
+        Rng rng = new Rng(1);
+
+        for (int i = 0; i < 1000; i++) {
+            Genome child = low.crossoverWith(high, rng);
+            float value = child.get(0);
+            assertTrue(value >= -5f && value <= 7f,
+                "blended value should stay between the two parents' values: " + value);
+        }
+    }
+
+    @Test
+    void crossoverOfIdenticalGenomesReturnsTheSameValue() {
+        GeneRegistry registry = new GeneRegistry();
+        registry.register(new GeneDef("g", "G", "test", -10f, 10f, 3f, 1f, ""));
+
+        Genome genome = Genome.defaults(registry);
+        Genome child = genome.crossoverWith(genome, new Rng(1));
+
+        assertEquals(3f, child.get(0), 1e-6f);
+    }
+
+    @Test
+    void crossoverBlendsEachGeneIndependently() {
+        // Two genes with maximally different parent values; over many crossovers the blend
+        // weight should vary per gene, not be locked to one weight for the whole genome.
+        Genome a = new Genome(new float[]{0f, 0f});
+        Genome b = new Genome(new float[]{10f, 10f});
+        Rng rng = new Rng(1);
+
+        boolean sawGenesDivergeInOneChild = false;
+        for (int i = 0; i < 200; i++) {
+            Genome child = a.crossoverWith(b, rng);
+            if (Math.abs(child.get(0) - child.get(1)) > 0.5f) {
+                sawGenesDivergeInOneChild = true;
+                break;
+            }
+        }
+        assertTrue(sawGenesDivergeInOneChild,
+            "expected at least one child where the two genes got different blend weights");
+    }
 }

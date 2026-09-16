@@ -3,10 +3,13 @@ package com.fishsim.headless;
 import com.fishsim.sim.config.ConfigLoader;
 import com.fishsim.sim.config.SimConfig;
 import com.fishsim.sim.genetics.GeneRegistry;
+import com.fishsim.sim.species.SpeciesEvent;
 import com.fishsim.sim.world.World;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
 
 /**
  * CLI entry point for fast, graphics-free experiments (SPEC.md §8):
@@ -16,7 +19,8 @@ import java.nio.file.Files;
  * {@code summary.txt} covers timing, a determinism-check state hash, and the final
  * population/energy snapshot. {@code stats.csv} samples population/food/energy and per-gene
  * means roughly every {@code ticks/500} ticks (override with {@code --stats-interval}).
- * {@code species.json}/{@code events.log} (SPEC.md §8) still need species to exist, Milestone 7+.
+ * {@code species.json} is the phylogenetic tree (every species ever recorded, alive or extinct);
+ * {@code events.log} is one line per notable {@link SpeciesEvent} (new species, extinction).
  */
 public final class HeadlessRunner {
 
@@ -45,9 +49,20 @@ public final class HeadlessRunner {
         double elapsedSeconds = (System.nanoTime() - startNanos) / 1_000_000_000.0;
         double ticksPerSecond = elapsedSeconds > 0 ? cli.ticks / elapsedSeconds : Double.POSITIVE_INFINITY;
 
+        SpeciesJsonWriter.write(cli.outDir.resolve("species.json"), world.getSpeciesTracker().allSpecies());
+        writeEventsLog(cli.outDir.resolve("events.log"), world.getSpeciesTracker().events());
+
         String summary = summarize(cli, config, seed, world, elapsedSeconds, ticksPerSecond);
         Files.writeString(cli.outDir.resolve("summary.txt"), summary);
         System.out.print(summary);
+    }
+
+    private static void writeEventsLog(Path path, List<SpeciesEvent> events) throws IOException {
+        StringBuilder sb = new StringBuilder();
+        for (SpeciesEvent event : events) {
+            sb.append(event).append('\n');
+        }
+        Files.writeString(path, sb.toString());
     }
 
     private static String summarize(CliArgs cli, SimConfig config, long seed, World world,
@@ -71,8 +86,8 @@ public final class HeadlessRunner {
         sb.append(String.format("algae energy:    %.1f%n", world.getAlgae().totalEnergy()));
         sb.append(String.format("system energy:   %.1f%n", world.totalSystemEnergy()));
         sb.append('\n');
-        sb.append("Note: stats.csv (population/food/energy over time) and species.json/events.log\n");
-        sb.append("(SPEC.md section 8) arrive once there's genome/species data to report, Milestone 3+.\n");
+        sb.append(String.format("species alive:   %d (%d ever recorded)%n",
+            world.getSpeciesTracker().livingSpeciesCount(), world.getSpeciesTracker().allSpecies().size()));
         return sb.toString();
     }
 }

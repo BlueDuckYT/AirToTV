@@ -68,8 +68,12 @@ uniform across all fish.
 | `fish.toxicityDamageCoefficient` | double | `8.0` | Energy damage to the attacker per unit of the eaten prey's `toxicity`, on a successful catch. |
 | `fish.meatEnergyPerMass` | double | `3.0` | Energy value of one unit of prey body mass, on top of the prey's own stored energy, when eaten. |
 | `fish.corpseReturnFraction` | double | `0.5` | Fraction of a dead fish's (stored energy + `meatEnergyPerMass * mass`), minus whatever a successful predator already ate, that returns to its current algae cell as detritus (SPEC.md §4.2/§4.8) instead of vanishing. Applies to every death. |
-| `fish.cannibalismGeneticDistanceThreshold` | double | `0.08` | Genetic distance (SPEC.md §5.2) below which an attack counts as cannibalism — a proxy for "same species" since no species concept exists yet (Milestone 7). |
+| `fish.cannibalismGeneticDistanceThreshold` | double | `0.08` | Genetic distance (SPEC.md §5.2) below which an attack counts as cannibalism — still a genetic-distance proxy, not the `speciesId` a fish carries as of Milestone 7 (see `docs/GENES.md`'s "Known simplifications"). |
 | `fish.cannibalismEnergyMultiplier` | double | `0.5` | Multiplier applied to energy gained from a cannibalistic catch (SPEC.md §4.8: "can be allowed but penalized"). |
+| `fish.mateSearchRadius` | double | `40.0` | How far (world units) a fish scans for a sexual-reproduction mate (SPEC.md §4.7). |
+| `fish.matingCompatibilityDistanceThreshold` | double | `0.15` | Genetic distance (SPEC.md §5.2) beyond which two fish are not "compatible" enough to mate — "what makes species real rather than just visual clusters" (SPEC.md §4.7). |
+| `fish.matingHueToleranceMax` | double | `0.5` | Widest acceptable `bodyHue` window a fish with `matePreferenceStrength` at its minimum will accept in a mate. |
+| `fish.matingHueToleranceMin` | double | `0.05` | Narrowest acceptable `bodyHue` window a fish with `matePreferenceStrength` at its maximum will accept in a mate. Must be `<= matingHueToleranceMax`. |
 
 ## `genetics` (SPEC.md §4.7)
 
@@ -111,6 +115,13 @@ Each entry in `environment.barriers`:
 | `id` | string | — (required) | Referenced at runtime by `BarrierSet.setActive(id, bool)` to script a vicariance event. |
 | `minX`/`minY`/`maxX`/`maxY` | double | — (required) | The rectangle fish can't enter while `active`. A wall "with a gap" is just two barriers with space between them. |
 | `active` | boolean | `true` | Whether the barrier currently blocks movement. |
+
+## `species` (SPEC.md §6, Milestone 7)
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `species.reclusterIntervalTicks` | long | `200` | How often (ticks) the living population is re-clustered into species (`SpeciesTracker`). |
+| `species.compatibilityThreshold` | double | `0.15` | Genetic distance (SPEC.md §5.2) within which a fish matches an existing species' representative genome, instead of founding a new one. |
 
 ## Example
 

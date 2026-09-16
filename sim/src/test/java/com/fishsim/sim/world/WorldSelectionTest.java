@@ -37,8 +37,8 @@ class WorldSelectionTest {
         config.worldWidth = 300;
         config.worldHeight = 300;
         config.algae.cellSize = 20;
-        config.algae.maxEnergyPerCell = 0.5; // severely scarce — see docs/DECISIONS.md
-        config.algae.growthRate = 0.01;
+        config.algae.maxEnergyPerCell = 0.25; // severely scarce — see docs/DECISIONS.md
+        config.algae.growthRate = 0.005;
         config.algae.spreadRate = 0.05;
         config.algae.initialFillFraction = 0.5;
         config.fish.initialCount = 0; // replaced below with a hand-built mixed founder population
@@ -73,6 +73,12 @@ class WorldSelectionTest {
             // registry default dietPosition (0.15) clears fish.minCarnivoryToHunt (0.1), which
             // would otherwise turn this into an unintended predation experiment (Milestone 6).
             genes[GeneRegistry.DIET_POSITION_INDEX] = 0f;
+            // Likewise, force pure asexual reproduction (Milestone 7): crossover between the two
+            // genotypes is already blocked by matingCompatibilityDistanceThreshold (bodyLength
+            // alone puts them well above it), but mate-finding overhead and within-group
+            // crossover are still an unrelated confound for a test whose subject is bodyLength
+            // vs. scarcity, not reproduction mode.
+            genes[GeneRegistry.SEXUAL_REPRODUCTION_TENDENCY_INDEX] = 0f;
             double x = world.getRng().nextDouble(0, config.worldWidth);
             double y = world.getRng().nextDouble(0, config.worldHeight);
             fish.spawn(x, y, config.fish.startingEnergy, new Genome(genes));

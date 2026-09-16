@@ -127,6 +127,32 @@ public final class GeneRegistry {
             + "but risking its own survival; high means waiting for a energy surplus that may "
             + "never come."));
 
+    public static final int SEXUAL_REPRODUCTION_TENDENCY_INDEX = STANDARD.register(new GeneDef(
+        "sexualReproductionTendency", "Sexual Reproduction Tendency", "reproduction",
+        0f, 1f, 0.5f, 0.1f,
+        "Probability (per reproduction event, SPEC.md §4.7) of attempting sexual reproduction "
+            + "(find a compatible, willing mate, crossover their genomes, then mutate) instead of "
+            + "asexual (clone self, then mutate). Asexual always succeeds; sexual can fail to "
+            + "find a mate and skip the reproduction attempt entirely (SPEC.md §5.3: \"asexual = "
+            + "fast, less variation\") — the cost of leaning sexual is real but only shows up "
+            + "when mates are scarce, not as a flat energy tax."));
+
+    public static final int MATE_PREFERENCE_HUE_INDEX = STANDARD.register(new GeneDef(
+        "matePreferenceHue", "Mate Preference Hue", "reproduction",
+        0f, 1f, 0.55f, 0.1f,
+        "Hue [0,1] this fish prefers in a mate (SPEC.md §4.7: assortative mating, \"critical for "
+            + "sympatric speciation\"). A candidate mate whose bodyHue is too far from this is "
+            + "rejected even if otherwise compatible — see matePreferenceStrength for how far is "
+            + "too far."));
+
+    public static final int MATE_PREFERENCE_STRENGTH_INDEX = STANDARD.register(new GeneDef(
+        "matePreferenceStrength", "Mate Preference Strength", "reproduction",
+        0f, 1f, 0.3f, 0.1f,
+        "Pickiness: how narrow the acceptable range around matePreferenceHue is. SPEC.md §5.3's "
+            + "listed cost is exactly what this models — \"mating delays\" — a pickier fish "
+            + "rejects more candidates and so more often fails to find a mate this tick, not a "
+            + "direct energy cost."));
+
     // --- Milestone 6 predation gene set (SPEC.md §4.8). "Predators are not a separate class" -
     // every fish carries these; dietPosition near 0 makes the rest mostly moot in practice. ---
 

@@ -199,6 +199,68 @@ be discovered by mutation on its own, per SPEC.md §4.8. `World.founderGenome()`
 §4.8's "seed predators" preset instead — `configs/seed-predators.json` sets `dietPosition`,
 `mouthSize`, and `jawStrength` there to start with carnivore-leaning founders.
 
+## Sexual reproduction, mate choice, and speciation (SPEC.md §4.7, §6, Milestone 7)
+
+`FishSystem.reproduce()` is unchanged in shape (a second per-tick pass, over the post-death
+population) but now branches per reproduction event: each eligible fish rolls its own
+`sexualReproductionTendency` gene to pick asexual (clone + mutate) or sexual (crossover + mutate).
+Sexual reproduction calls a new private `findMate()`, which queries the (already-rebuilt-this-pass)
+spatial hash within `fish.mateSearchRadius` for the closest-preference candidate that is willing,
+genetically compatible, and within this fish's own hue-preference window (all three gated — see
+`docs/GENES.md`'s "What Milestone 7 added" for the exact rules). A clutch's members are each an
+independent crossover (`Genome.crossoverWith`, blended per-gene with an independent random weight),
+not clones of one crossover result — real siblings from one mating are genetically distinct from
+each other too.
+
+`com.fishsim.sim.fish.FishPopulation` gained lineage-tracking arrays parallel to its existing
+struct-of-arrays fields: a unique `fishId` (monotonic counter, never reused, so a fish keeps a
+stable identity across a lifetime that `remove()`'s swap-remove would otherwise obscure),
+`parentAId`/`parentBId` (`NO_PARENT` for the asexual case's missing second parent, or for founder
+fish), `generation`, and `speciesId`/`birthSpeciesId` (the latter fixed at spawn, the former
+updated live by reclustering — see below for why they're different fields).
+
+`com.fishsim.sim.species.SpeciesTracker` (new package) does NEAT-style threshold clustering: every
+`species.reclusterIntervalTicks`, every living fish is matched against existing species'
+representative genomes (a running centroid recomputed each pass, not a frozen founder snapshot) via
+`GeneticDistance`; a fish matching none founds a new species. The critical implementation subtlety:
+a fish must be able to match against species founded *earlier in the same pass*, not only
+pre-existing ones — the very first-ever reclustering pass starts with zero species, so without this
+every fish in a uniform population would found its own singleton species instead of the whole
+population correctly clustering into one. `SpeciesTracker` accumulates newly-founded species into
+growable `List<double[]>`/`List<Integer>` centroid/count buffers (rather than a fixed-size array
+sized from a pre-pass snapshot) specifically so this works.
+
+A new species' `parentSpeciesId` comes from its founding fish's own `birthSpeciesId` — the species
+its parent(s) actually belonged to at the fish's birth, recorded once at spawn time — not a
+distance-based guess made at clustering time. This makes phylogeny a fact derived from lineage,
+consistent with SPEC.md §4.7's "every fish records ... species ID at birth," rather than an
+approximation that could disagree with itself between reclustering passes.
+
+Species get deterministic, RNG-free identity: `com.fishsim.sim.species.SpeciesNamer` generates a
+two-word pseudo-Latin name as a pure function of a species' integer id, and `colorHue` steps by the
+golden-ratio conjugate (`(id * 0.6180339887...) % 1.0`) for well-distributed, visually distinct
+hues in sequence — both deliberately *not* drawn from `Rng`, since species creation happening at an
+arbitrary recluster tick shouldn't perturb the simulation's one deterministic random stream (see
+"Determinism" above). Notable events (new species, extinction) are recorded as `SpeciesEvent`s
+(`world.getSpeciesTracker().events()`) and written to `events.log` by the headless runner (see
+"CLI / headless output" below); extinction is detected the pass a species' `currentPopulation`
+drops to (and stays at) zero.
+
+`World.stateHash()` folds in `speciesTracker.livingSpeciesCount()` and `allSpecies().size()` so the
+determinism test also covers speciation, not just population/energy.
+
+## CLI / headless output (SPEC.md §8)
+
+`HeadlessRunner` writes four files per run into `--out`: `summary.txt` (timing, determinism-check
+state hash, final population/energy/species-count snapshot), `stats.csv` (population/food/energy
+and per-gene means sampled over time, via `StatsWriter`), `species.json` (the full phylogenetic
+tree — every species ever recorded, alive or extinct, as a flat `SpeciesSummary` list in id order,
+via `SpeciesJsonWriter`/Gson), and `events.log` (one line per `SpeciesEvent`, `toString()`-formatted
+as `[tick N] message`). `SpeciesSummary` is a small dedicated DTO rather than serializing `Species`
+directly, so the JSON shape (id, name, parent species id, birth/extinction tick, peak/current
+population, color hue, representative genome as gene-id → value pairs) is an intentional public
+contract instead of accidentally exposing `Species`'s internal mutable fields.
+
 ## Rendering (SPEC.md §7)
 
 `FishSimApp` owns an `OrthographicCamera` for world-space rendering (panned/zoomed by
