@@ -47,6 +47,7 @@ selection against them showed.
 | `schoolingCohesion` | behavior | `[0, 1]` | `0` | Pull toward the centroid of nearby same-species neighbors (SPEC.md §4.6 Stage 1: "school"). Defaults to 0 — schooling has to be worth evolving, not assumed, same pattern as `dietPosition`/`toxicity`/`armor`/`spines`. | "Competition for food within the school" (SPEC.md §5.3) — an emergent cost from the existing food economy (tighter clusters draw on the same local algae cells), not a bolted-on tax. |
 | `schoolingAlignment` | behavior | `[0, 1]` | `0` | Steer toward the average heading of nearby same-species neighbors (SPEC.md §4.6 Stage 1). | "Less individual flexibility" (SPEC.md §5.3) — matching the group's heading pulls a fish away from where its own wander/seek-food forces would otherwise take it. |
 | `maturityAge` | reproduction | `[0, 3000]` | `0` | Minimum age (ticks) before this fish can reproduce at all (SPEC.md §5.3: "when reproduction starts"), checked before `reproductionEnergyThreshold`. Defaults to 0 (no minimum), matching the population's behavior before this gene existed. | A low value pays a small *permanent* metabolic tax for the fish's whole life (`maturityAgeCostCoefficient / (maturityAge + maturityAgeCostFloor)`) — see below for why the cost is modeled directly rather than left emergent. A high value risks dying of anything else before ever getting a single chance to reproduce. |
+| `visionRange` | senses | `[0.4, 2.5]` | `1.0` | Multiplier on how far this fish can see food cells while foraging in STEERING/HYBRID mode (scales `config.senseRadius`'s cell search, SPEC.md §5.3: "detect things farther away"). Defaults to `1.0` (neutral) — reproduces the exact fixed sense radius every fish already had before this gene existed. | Only the portion ABOVE the neutral default of `1.0` is taxed (`visionRangeCostCoefficient × max(0, visionRange - 1.0)`, SPEC.md §5.3: "energy cost") — staying at or below the default costs nothing extra; only reaching farther does. |
 
 ## Predation (SPEC.md §4.8, Milestone 6)
 
@@ -139,6 +140,12 @@ something to loosen until it's green again.
   bundles them as one idea ("maturity age / size"); only the age half is implemented, since
   `bodyLength`/mass are fixed at birth (no growth model — see below), so there's no notion of a
   fish being "too small" yet independent of its age.
+- **`visionRange` (Milestone 13) only scales STEERING/HYBRID mode's food-seeking cell search.**
+  It deliberately does not touch `brainConfig.senseRadius` (the NEURAL-mode brain's own sensing
+  range, shared and fixed across the whole population) or the separate `mateSearchRadius`/
+  `huntRadius` used for reproduction and predation — each of those is a distinct sensing pathway
+  with its own existing SPEC.md §5.3 gene candidates (field of view, lateral line, smell) rather
+  than one that "vision range" alone should quietly absorb.
 - **`bodyLength` maps to mass linearly**, not through a more realistic volume-like scaling
   (e.g. `length³`). Simple on purpose — see `docs/DECISIONS.md`.
 - **Barriers don't check newborn placement.** A fish reproducing right next to a barrier could
@@ -243,5 +250,26 @@ confirmed it (passed unmodified, no re-tuning, on the first run after adding the
 `docs/DECISIONS.md` for the reasoning behind modeling the "weaker parents" cost directly (a
 permanent metabolic tax inversely scaled by `maturityAge`) rather than leaving it emergent, since
 this simulation has no growth model for "weaker" to fall out of on its own.
+
+## What Milestone 13 added: the first "Senses" category gene
+
+`visionRange` is the first gene in SPEC.md §5.3's "Senses" table to actually exist. It's a
+multiplier on the food-detection cell search `FishSystem.stepOneFish` already ran in
+STEERING/HYBRID mode (previously a single fixed `config.senseRadius`, uniform across every fish)
+— high-vision fish now scan a wider ring of algae cells for the best nearby food than
+low-vision fish do, computed per-fish right where that scan happens rather than threading a new
+parameter through `World`/`step()`.
+
+Unlike the Behavior-category genes (`schoolingCohesion`/`schoolingAlignment`), there's no sensible
+"off" value for vision — a multiplier of `0` would make every fish blind outright, not just
+unevolved into a new ability, so it defaults to `1.0` (neutral) instead of `0`. That default
+reproduces the exact fixed sense radius every fish already used, so it changes nothing for a
+default-gened population — confirmed by the full test suite passing unmodified.
+
+Cost (SPEC.md §5.3 Senses: "energy cost") is one-sided by design: only the range ABOVE the neutral
+default is taxed (`visionRangeCostCoefficient × max(0, visionRange - 1.0)`), so staying at the
+default is completely free and only evolving farther than it costs anything — matching how vision
+range is described in the spec as a pure upgrade with a pure tax, unlike most other genes here
+which trade one capability off against another.
 
 See `SPEC.md` §5.3 for the full long-term gene list this will keep drawing from.

@@ -263,6 +263,25 @@ public final class GeneRegistry {
             + "ever getting a single chance to reproduce, the same \"waiting for a surplus that may "
             + "never come\" cost reproductionEnergyThreshold's high end already has."));
 
+    // --- Milestone 13 (SPEC.md §5.3 Senses: "Vision range" — the first gene in that category). ---
+
+    public static final int VISION_RANGE_INDEX = STANDARD.register(new GeneDef(
+        "visionRange", "Vision Range", "senses",
+        0.4f, 2.5f, 1f, 0.15f,
+        "Multiplier on how far this fish can see food while foraging in STEERING/HYBRID mode "
+            + "(FishSystem.stepOneFish scales config.senseRadius by this gene before searching for "
+            + "the best nearby algae cell). Defaults to 1.0 (neutral) rather than 0, because unlike "
+            + "the Behavior-category genes (schoolingCohesion, etc.) there's no sensible 'off' value "
+            + "for vision — a multiplier of 0 would make every fish blind, not just unevolved; 1.0 "
+            + "instead reproduces the exact fixed sense radius every fish already used before this "
+            + "gene existed, so it costs nothing and changes nothing for a default-gened population "
+            + "(verified against the full test suite). Cost (SPEC.md §5.3 Senses: \"Energy cost\"): "
+            + "only the portion of the range ABOVE the neutral default is taxed "
+            + "(visionRangeCostCoefficient * max(0, visionRange - 1.0)), so keeping the default "
+            + "remains completely free and only reaching FARTHER than baseline costs anything — "
+            + "mirroring how eye size/vision range is described in SPEC.md as a pure upgrade with a "
+            + "pure energy tax, not a two-sided tradeoff like most other genes here."));
+
     public GeneRegistry() {
     }
 }

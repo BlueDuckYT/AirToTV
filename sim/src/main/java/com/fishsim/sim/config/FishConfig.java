@@ -198,6 +198,11 @@ public final class FishConfig {
     /** Floor added to maturityAge before dividing, so a gene value of 0 (the default) doesn't divide by zero. */
     public double maturityAgeCostFloor = 50.0;
 
+    // --- Vision range (SPEC.md §5.3 Senses, Milestone 13) ---
+
+    /** Energy tax per tick per unit of visionRange above its neutral default of 1.0 (see GeneRegistry). */
+    public double visionRangeCostCoefficient = 0.15;
+
     public void validate() {
         requireNonNegative("fish.initialCount", initialCount);
         requirePositive("fish.maxPopulation", maxPopulation);
@@ -251,6 +256,7 @@ public final class FishConfig {
         requireNonNegative("fish.schoolingAlignmentWeight", schoolingAlignmentWeight);
         requireNonNegative("fish.maturityAgeCostCoefficient", maturityAgeCostCoefficient);
         requirePositive("fish.maturityAgeCostFloor", maturityAgeCostFloor);
+        requireNonNegative("fish.visionRangeCostCoefficient", visionRangeCostCoefficient);
     }
 
     private static void requirePositive(String name, double value) {

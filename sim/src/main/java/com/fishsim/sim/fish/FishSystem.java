@@ -428,10 +428,17 @@ public final class FishSystem {
             ax += config.wanderWeight * Math.cos(wanderAngle);
             ay += config.wanderWeight * Math.sin(wanderAngle);
 
+            // Vision range (SPEC.md §5.3 Senses, Milestone 13): scales how far this fish can see
+            // food cells while foraging. Defaults to 1.0, which reproduces senseCellRadius exactly
+            // (see GeneRegistry) — only a fish that has evolved beyond the default sees farther (or
+            // less far) than every fish already did before this gene existed.
+            float visionRangeGene = fish.genome(i).get(GeneRegistry.VISION_RANGE_INDEX);
+            int visionCellRadius = Math.max(1, (int) Math.ceil(senseCellRadius * visionRangeGene));
+
             int currentCx = algae.cellX(px);
             int currentCy = algae.cellY(py);
             if (algae.energyAt(currentCx, currentCy) < config.eatThreshold
-                && findBestFoodCell(algae, currentCx, currentCy, senseCellRadius, config.eatThreshold)) {
+                && findBestFoodCell(algae, currentCx, currentCy, visionCellRadius, config.eatThreshold)) {
                 double targetX = (bestFoodCellX + 0.5) * algae.cellSize();
                 double targetY = (bestFoodCellY + 0.5) * algae.cellSize();
                 double dx = targetX - px;
@@ -604,6 +611,14 @@ public final class FishSystem {
         double maturityAge = genome.get(GeneRegistry.MATURITY_AGE_INDEX);
         double maturityAgeCost = (config.maturityAgeCostCoefficient / (maturityAge + config.maturityAgeCostFloor)) * dt;
 
+        // Vision range (SPEC.md §5.3 Senses, Milestone 13): only the portion of the range ABOVE
+        // the neutral default (1.0) is taxed, so keeping the default remains completely free (see
+        // GeneRegistry) — paid every tick regardless of brain mode, the same way the eyes a fish
+        // has don't stop costing energy just because a NEURAL-mode brain output replaced the
+        // steering logic that reads senseRadius this tick.
+        double visionRange = genome.get(GeneRegistry.VISION_RANGE_INDEX);
+        double visionRangeCost = config.visionRangeCostCoefficient * Math.max(0, visionRange - 1.0) * dt;
+
         // bodyLength's modeled upside (Milestone 4): a bigger mouth eats more per tick, scaled
         // the same way as basal metabolism (mass^0.75) so bodyLength's basal-cost-to-intake
         // *ratio* doesn't itself depend on size — the real tradeoff is that movement cost is
@@ -619,7 +634,7 @@ public final class FishSystem {
         double plantDigestionEfficiency = config.digestionEfficiency * (1 - dietPosition);
 
         double newEnergy = fish.energy(i) - movementCost - basalMetabolism - temperatureCost - predationUpkeep
-            - maturityAgeCost + eaten * plantDigestionEfficiency;
+            - maturityAgeCost - visionRangeCost + eaten * plantDigestionEfficiency;
         long newAge = fish.age(i) + 1;
 
         if (newEnergy <= 0 || newAge >= config.maxAgeTicks) {

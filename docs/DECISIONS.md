@@ -786,3 +786,42 @@ the gene's `[0, 3000]` range while preserving the intended inverse relationship 
 = high tax, high `maturityAge` = low tax) — chosen over clamping `maturityAge` away from exactly
 `0` in the registry, which would have meant giving up the "default matches pre-existing behavior
 exactly" property the whole default-value decision above depends on.
+
+## Milestone 13
+
+**`visionRange` defaults to `1.0`, not `0`, breaking from the pattern every not-yet-evolved gene
+in this codebase has used since `dietPosition`.** `schoolingCohesion`, `schoolingAlignment`,
+`toxicity`, `armor`, and `spines` all default to `0` because `0` is a coherent "hasn't evolved
+this yet" state for each of them — no schooling pull, no toxin, no armor is a perfectly normal
+fish. Vision doesn't have that option: a multiplier of `0` on the food-sensing radius would make
+every fish in the population blind from tick one, not merely unevolved into a new ability, which
+would have been a much larger and less honest default-value regression than any prior gene risked.
+`1.0` was chosen instead specifically because it's a neutral multiplier that reproduces the exact
+fixed `config.senseRadius`-derived cell search every fish already used before this gene existed —
+verified the same way Milestone 12's default was: the full `sim:test` suite passed unmodified on
+the first run, with zero re-tuning of any existing food-seeking test.
+
+**The energy cost is one-sided (`max(0, visionRange - 1.0)`), not applied across the gene's whole
+range.** SPEC.md §5.3 describes vision range's tradeoff as a plain "energy cost," not a two-sided
+tradeoff the way most other genes here work (`bodyLength`'s bigger-mouth upside vs. higher
+metabolism, `metabolismRate`'s faster-swimming upside vs. higher basal cost). Taxing the entire
+`[0.4, 2.5]` range — including values below the `1.0` default — would have meant a fish sitting
+exactly at the neutral default (every fish, until vision evolves) pays a nonzero tax for a
+capability it isn't even using beyond what it always had, which is exactly the kind of "penalized
+just for existing" default this project's `maturityAge`/schooling work went out of its way to
+avoid. Taxing only the excess above `1.0` keeps the default free (matching the zero-behavior-change
+property above) while still giving evolving *past* it a real, measured cost — confirmed directly by
+`FishSystemVisionTest.belowDefaultVisionRangeCostsNothingExtra`, which asserts a below-default gene
+value costs identically to sitting exactly at the default, not less.
+
+**The gene only scales the STEERING/HYBRID food-seeking cell search, not `brainConfig.senseRadius`,
+`mateSearchRadius`, or `huntRadius`.** All four are conceptually "how far can this fish sense
+something," but they're four separate, independently-tunable `FishConfig`/`BrainConfig` fields
+serving different subsystems (steering food-search, the NEURAL brain's own shared sensing radius,
+mate search, predation). Folding all of them into one gene's effect would have been a much larger,
+riskier change touching `evaluateBrain`, `reproduce()`, and `predate()` simultaneously — instead of
+verifying one clean effect against the full test suite the way every milestone this session has,
+it would have meant reasoning about four at once. Narrower scope now, with field of view / lateral
+line / smell (SPEC.md §5.3's other Senses-category ideas) left as the natural place to eventually
+cover the other sensing pathways, each with its own gene rather than one gene silently absorbing
+everything "sense-shaped."
