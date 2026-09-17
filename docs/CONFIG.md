@@ -55,6 +55,8 @@ uniform across all fish.
 | `fish.schoolingRadius` | double | `60.0` | How far (world units) a fish senses same-species neighbors for schooling (SPEC.md §4.6 Stage 1, Milestone 11) — separate from and typically larger than `separationRadius` (personal space) and `senseRadius` (food). |
 | `fish.schoolingCohesionWeight` | double | `40.0` | Steering weight for the `schoolingCohesion` gene's pull toward the neighbor centroid. `STEERING`/`HYBRID` only — gated behind a non-zero gene value, so a population that hasn't evolved schooling pays no extra query cost. |
 | `fish.schoolingAlignmentWeight` | double | `30.0` | Steering weight for the `schoolingAlignment` gene's pull toward the neighbors' average heading. Same gating as above. |
+| `fish.maturityAgeCostCoefficient` | double | `0.05` | The `maturityAge` gene's permanent metabolic tax (SPEC.md §5.3, Milestone 12) = this / `(maturityAge + maturityAgeCostFloor)`. |
+| `fish.maturityAgeCostFloor` | double | `50.0` | Added to `maturityAge` before dividing, so a gene value of `0` (the default) doesn't divide by zero. |
 | `fish.temperaturePenaltyCoefficient` | double | `0.002` | Energy/tick per (degrees beyond `temperatureTolerance`)². See the `optimalTemperature`/`temperatureTolerance` genes, `docs/GENES.md`. |
 | `fish.temperatureToleranceCostCoefficient` | double | `0.0005` | Energy/tick per unit of `temperatureTolerance` — that gene's constant maintenance cost, charged even exactly at the optimum. |
 | `fish.minCarnivoryToHunt` | double | `0.1` | Fish with `dietPosition` below this never attempt to hunt (SPEC.md §4.8). |

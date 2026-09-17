@@ -120,6 +120,9 @@ public final class FishSystem {
                 break; // hard cap (SPEC.md §11); see docs/DECISIONS.md
             }
             Genome parent = fish.genome(i);
+            if (fish.age(i) < parent.get(GeneRegistry.MATURITY_AGE_INDEX)) {
+                continue; // SPEC.md §5.3 "when reproduction starts" — not yet mature, regardless of energy
+            }
             double threshold = parent.get(GeneRegistry.REPRODUCTION_ENERGY_THRESHOLD_INDEX);
             if (fish.energy(i) < threshold) {
                 continue;
@@ -594,6 +597,13 @@ public final class FishSystem {
         double temperatureCost = config.temperaturePenaltyCoefficient * temperatureDeviation * temperatureDeviation * dt
             + config.temperatureToleranceCostCoefficient * temperatureTolerance * dt;
 
+        // Maturity age (SPEC.md §5.3, Milestone 12): a permanent tax for a genetically "rushed"
+        // early maturity (low maturityAge) — see GeneRegistry's doc for the full reasoning. Paid
+        // for the fish's whole life, not just before maturity, so it's a real, ongoing cost rather
+        // than something that stops mattering the moment maturity is reached.
+        double maturityAge = genome.get(GeneRegistry.MATURITY_AGE_INDEX);
+        double maturityAgeCost = (config.maturityAgeCostCoefficient / (maturityAge + config.maturityAgeCostFloor)) * dt;
+
         // bodyLength's modeled upside (Milestone 4): a bigger mouth eats more per tick, scaled
         // the same way as basal metabolism (mass^0.75) so bodyLength's basal-cost-to-intake
         // *ratio* doesn't itself depend on size — the real tradeoff is that movement cost is
@@ -609,7 +619,7 @@ public final class FishSystem {
         double plantDigestionEfficiency = config.digestionEfficiency * (1 - dietPosition);
 
         double newEnergy = fish.energy(i) - movementCost - basalMetabolism - temperatureCost - predationUpkeep
-            + eaten * plantDigestionEfficiency;
+            - maturityAgeCost + eaten * plantDigestionEfficiency;
         long newAge = fish.age(i) + 1;
 
         if (newEnergy <= 0 || newAge >= config.maxAgeTicks) {

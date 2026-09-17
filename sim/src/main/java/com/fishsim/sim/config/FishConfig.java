@@ -190,6 +190,14 @@ public final class FishConfig {
     public double schoolingCohesionWeight = 40.0;
     public double schoolingAlignmentWeight = 30.0;
 
+    // --- Maturity age (SPEC.md §5.3 Reproduction, Milestone 12) ---
+
+    /** The maturityAge gene's permanent metabolic tax = maturityAgeCostCoefficient / (maturityAge + maturityAgeCostFloor). */
+    public double maturityAgeCostCoefficient = 0.05;
+
+    /** Floor added to maturityAge before dividing, so a gene value of 0 (the default) doesn't divide by zero. */
+    public double maturityAgeCostFloor = 50.0;
+
     public void validate() {
         requireNonNegative("fish.initialCount", initialCount);
         requirePositive("fish.maxPopulation", maxPopulation);
@@ -241,6 +249,8 @@ public final class FishConfig {
         requirePositive("fish.schoolingRadius", schoolingRadius);
         requireNonNegative("fish.schoolingCohesionWeight", schoolingCohesionWeight);
         requireNonNegative("fish.schoolingAlignmentWeight", schoolingAlignmentWeight);
+        requireNonNegative("fish.maturityAgeCostCoefficient", maturityAgeCostCoefficient);
+        requirePositive("fish.maturityAgeCostFloor", maturityAgeCostFloor);
     }
 
     private static void requirePositive(String name, double value) {

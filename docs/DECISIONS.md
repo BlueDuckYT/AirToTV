@@ -748,3 +748,41 @@ through every precondition a new mechanic depends on (species membership, sensin
 report "nothing happened" in a way that looks like a mechanism failure but is actually a scenario
 that never gave the mechanism a chance to fire — worth checking "did the gate even open" before
 concluding "the force is wrong."
+
+## Milestone 12
+
+**`maturityAge` defaults to `0`, and that default was load-bearing, not just "consistent with the
+pattern," verified against a concrete risk before landing.** Unlike the schooling genes (which
+default to `0` mainly to protect `GeneticDistance` thresholds), this gene's default had a *second*,
+more direct risk: `FishSystem.reproduce()` now gates on `age >= maturityAge`, and every existing
+reproduction test in `sim:test` runs its fish for only 150-200 ticks. A "typical-looking" nonzero
+default (a few hundred ticks, which would have looked reasonable written in isolation) would have
+silently made every one of those tests' fish infertile for the entire test window, breaking them
+all — not a hypothetical, an almost-certain outcome given the timing budgets `FishSystemReproductionTest`
+and friends already use. `0` was the only default that couldn't do that, since `age >= 0` is always
+true. Confirmed, not assumed: the full suite passed unmodified on the very first run after adding
+the gene and its reproduce()-gate together.
+
+**The "weaker parents" cost is modeled directly (a permanent, `maturityAge`-scaled metabolic tax),
+not left to emerge from existing mechanics, because there's nothing for it to emerge from.**
+Every other Milestone 4+ gene tradeoff this project has built (`bodyLength`, `metabolismRate`,
+`schoolingCohesion`) either already had a natural mechanical cost to hook into or could plausibly
+emerge from the existing food economy once measured. `maturityAge` doesn't have that option:
+SPEC.md §5.3's stated cost ("early = more generations, weaker parents") only makes literal sense
+in a simulation where body size/strength grows with age, and this one fixes `bodyLength`/mass at
+birth (see `docs/GENES.md`'s known simplifications) — there is no "weaker" for early maturity to
+produce on its own. Modeling the cost explicitly (a permanent tax, `maturityAgeCostCoefficient /
+(maturityAge + maturityAgeCostFloor)`, paid for the fish's *entire* life, not just before
+maturity) was the honest choice given that gap, not a shortcut: an r/K-selection-style "fast
+development has an ongoing physiological cost" framing that's at least mechanically legible, even
+though it's asserted rather than measured the way `WorldSelectionTest` prefers. Worth replacing
+with something emergent if/when a real growth model exists to hang it on.
+
+**The cost floor (`maturityAgeCostFloor = 50`) exists specifically to keep the tax formula defined
+at the gene's own default value.** `maturityAgeCostCoefficient / maturityAge` alone divides by
+zero exactly at `maturityAge = 0` — the default every existing fish starts at. Adding a floor
+before dividing (`coefficient / (maturityAge + floor)`) keeps the formula defined everywhere in
+the gene's `[0, 3000]` range while preserving the intended inverse relationship (low `maturityAge`
+= high tax, high `maturityAge` = low tax) — chosen over clamping `maturityAge` away from exactly
+`0` in the registry, which would have meant giving up the "default matches pre-existing behavior
+exactly" property the whole default-value decision above depends on.

@@ -241,6 +241,28 @@ public final class GeneRegistry {
             + "forces would otherwise take it, an emergent opportunity cost rather than a direct "
             + "energy tax."));
 
+    // --- Milestone 12 (SPEC.md §5.3 Reproduction: "Maturity age / size"). ---
+
+    public static final int MATURITY_AGE_INDEX = STANDARD.register(new GeneDef(
+        "maturityAge", "Maturity Age", "reproduction",
+        0f, 3000f, 0f, 150f,
+        "Minimum age (ticks) before this fish can reproduce at all (SPEC.md §5.3: \"when "
+            + "reproduction starts\") — an additional gate in FishSystem.reproduce(), checked "
+            + "before the existing reproductionEnergyThreshold gate. Defaults to 0 (no minimum, "
+            + "matching the population's behavior before this gene existed) rather than a "
+            + "'typical' nonzero value, specifically so it doesn't retroactively change how fast "
+            + "an otherwise-unrelated test's fish reproduce. Cost (SPEC.md §5.3: \"early = more "
+            + "generations, weaker parents\"): since bodyLength/mass are fixed at birth (no growth "
+            + "model — see docs/GENES.md's known simplifications), 'weaker parents' can't literally "
+            + "mean smaller offspring here, so the tradeoff is modeled directly instead of left "
+            + "emergent — a fish genetically \"rushed\" toward early maturity (low maturityAge) "
+            + "pays a permanent, small metabolic tax for its whole life (maturityAgeCostCoefficient "
+            + "/ (maturityAge + maturityAgeCostFloor), so it never divides by zero at the default), "
+            + "while a fish that waits longer to mature (high maturityAge) pays almost nothing "
+            + "ongoing but risks dying of anything else — predation, starvation, old age — before "
+            + "ever getting a single chance to reproduce, the same \"waiting for a surplus that may "
+            + "never come\" cost reproductionEnergyThreshold's high end already has."));
+
     public GeneRegistry() {
     }
 }

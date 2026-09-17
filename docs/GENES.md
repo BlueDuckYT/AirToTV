@@ -46,6 +46,7 @@ selection against them showed.
 | `matePreferenceStrength` | reproduction | `[0, 1]` | `0.3` | How strictly `matePreferenceHue` is enforced: interpolates the acceptable hue window between `fish.matingHueToleranceMax` (loose) and `fish.matingHueToleranceMin` (strict). | A pickier fish (higher strength) rejects more otherwise-willing, otherwise-compatible candidates, so it reproduces sexually less often — pickiness is a real cost, not a free filter. |
 | `schoolingCohesion` | behavior | `[0, 1]` | `0` | Pull toward the centroid of nearby same-species neighbors (SPEC.md §4.6 Stage 1: "school"). Defaults to 0 — schooling has to be worth evolving, not assumed, same pattern as `dietPosition`/`toxicity`/`armor`/`spines`. | "Competition for food within the school" (SPEC.md §5.3) — an emergent cost from the existing food economy (tighter clusters draw on the same local algae cells), not a bolted-on tax. |
 | `schoolingAlignment` | behavior | `[0, 1]` | `0` | Steer toward the average heading of nearby same-species neighbors (SPEC.md §4.6 Stage 1). | "Less individual flexibility" (SPEC.md §5.3) — matching the group's heading pulls a fish away from where its own wander/seek-food forces would otherwise take it. |
+| `maturityAge` | reproduction | `[0, 3000]` | `0` | Minimum age (ticks) before this fish can reproduce at all (SPEC.md §5.3: "when reproduction starts"), checked before `reproductionEnergyThreshold`. Defaults to 0 (no minimum), matching the population's behavior before this gene existed. | A low value pays a small *permanent* metabolic tax for the fish's whole life (`maturityAgeCostCoefficient / (maturityAge + maturityAgeCostFloor)`) — see below for why the cost is modeled directly rather than left emergent. A high value risks dying of anything else before ever getting a single chance to reproduce. |
 
 ## Predation (SPEC.md §4.8, Milestone 6)
 
@@ -134,8 +135,10 @@ something to loosen until it's green again.
 
 ## Known simplifications (to revisit in later milestones)
 
-- **No maturity age.** A fish can reproduce as soon as it has enough energy, regardless of age.
-  SPEC.md §5.3 lists a maturity age/size gene as a starting-point idea; not added yet.
+- **Maturity age exists (`maturityAge`, Milestone 12) but not maturity *size*.** SPEC.md §5.3
+  bundles them as one idea ("maturity age / size"); only the age half is implemented, since
+  `bodyLength`/mass are fixed at birth (no growth model — see below), so there's no notion of a
+  fish being "too small" yet independent of its age.
 - **`bodyLength` maps to mass linearly**, not through a more realistic volume-like scaling
   (e.g. `length³`). Simple on purpose — see `docs/DECISIONS.md`.
 - **Barriers don't check newborn placement.** A fish reproducing right next to a barrier could
@@ -224,5 +227,21 @@ only ever had the separation third implemented, plus a brain-only cohesion stand
 9. See `docs/ARCHITECTURE.md` for the shared `schoolingVectors` mechanism both now use, and
 `docs/DECISIONS.md` for why both default to `0` and the test-design bugs (a genetic-distance
 species-clustering confound, then an out-of-sensing-range confound) found while verifying them.
+
+## What Milestone 12 added: maturity age
+
+`maturityAge` closes SPEC.md §5.3's "Maturity age / size" idea (the age half of it — see "Known
+simplifications" above for why size isn't included) — the first gene that gates *whether*
+reproduction can be attempted at all, not just *how well* it goes. Reproduction now checks
+`fish.age(i) >= parent's maturityAge` before the existing `reproductionEnergyThreshold` check in
+`FishSystem.reproduce()`. Defaulting to `0` (not a "typical" nonzero value) was a deliberate,
+load-bearing choice, not just following the pattern several other genes already use: `sim:test`'s
+existing reproduction tests run fish for only 150-200 ticks, well under any nonzero default that
+would have looked "reasonable" in isolation — a default of `0` was the only choice that couldn't
+retroactively slow down or break those unrelated tests' timing assumptions, and the full suite
+confirmed it (passed unmodified, no re-tuning, on the first run after adding the gene). See
+`docs/DECISIONS.md` for the reasoning behind modeling the "weaker parents" cost directly (a
+permanent metabolic tax inversely scaled by `maturityAge`) rather than leaving it emergent, since
+this simulation has no growth model for "weaker" to fall out of on its own.
 
 See `SPEC.md` §5.3 for the full long-term gene list this will keep drawing from.
