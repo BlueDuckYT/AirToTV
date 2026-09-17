@@ -67,6 +67,7 @@ uniform across all fish.
 | `fish.baseDetectionChance` | double | `0.1` | Base per-tick chance of noticing a prey candidate, before contrast/preference/distance adjust it. |
 | `fish.contrastDetectionWeight` | double | `1.2` | Detection chance added per unit of hue contrast (0..0.5) between prey and the local biome background (camouflage). |
 | `fish.preferenceDetectionWeight` | double | `0.5` | Detection chance added when prey hue exactly matches the predator's `preyColorPreference` gene, tapering to 0 at maximum hue distance. |
+| `fish.preySizePreferenceDetectionWeight` | double | `0.3` | Detection chance added when prey's relative mass exactly matches the predator's `preySizePreference` gene (SPEC.md §5.3, Milestone 17), tapering to 0 at maximum size mismatch. |
 | `fish.baseCatchChance` | double | `0.5` | Base catch probability once a prey is detected and in range, before jaw/armor/spines/speed adjust it. |
 | `fish.jawStrengthCatchWeight` | double | `0.6` | Catch-probability change per unit of the attacker's `jawStrength`. |
 | `fish.armorCatchWeight` | double | `0.6` | Catch-probability change per unit of the prey's `armor` (subtracted). |

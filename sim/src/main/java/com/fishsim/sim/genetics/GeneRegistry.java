@@ -344,6 +344,24 @@ public final class GeneRegistry {
             + "isn't full, the same 'staying at the default is free, only exceeding it costs "
             + "something' shape visionRange already established for this session's Senses gene."));
 
+    // --- Milestone 17 (SPEC.md §5.3 Diet: "Prey size preference"). ---
+
+    public static final int PREY_SIZE_PREFERENCE_INDEX = STANDARD.register(new GeneDef(
+        "preySizePreference", "Prey Size Preference", "diet",
+        0f, 1f, 0.5f, 0.15f,
+        "Preferred prey mass, as a fraction [0,1] of this predator's own maxPreyMass ceiling "
+            + "(mouthSize * mass) — 0 favors the smallest catchable prey, 1 favors prey right at the "
+            + "mouth's own limit (SPEC.md §5.3: \"target small vs large prey\"). Feeds into "
+            + "FishSystem.detectionChance the same way preyColorPreference already does: a candidate "
+            + "whose relative size (its mass / this predator's maxPreyMass) is close to this gene's "
+            + "value is more likely to be noticed, on top of camouflage contrast and color "
+            + "preference. Defaults to 0.5 (no particular size bias) — the same kind of genuine "
+            + "mid-range default preyColorPreference (0.55) and matePreferenceHue (0.55) already use, "
+            + "not a zero-regression one; verified against the full test suite like aggression's "
+            + "equally real default. Cost (SPEC.md §5.3: \"specialization\"): mirrors "
+            + "preyColorPreference's own cost exactly — tuning detection toward one size means "
+            + "missing prey of other sizes, not a free upgrade to notice everything equally well."));
+
     public GeneRegistry() {
     }
 }

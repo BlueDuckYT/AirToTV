@@ -945,3 +945,24 @@ detritus). Overflow from a full fat-storage cap is different: nothing died and n
 more of what it ate, the same way real digestion doesn't recover 100% of an overfull meal.
 Modeling it as pure loss (not redirected anywhere) keeps the mechanic simple and matches the
 gene's own framing: capacity is a hard ceiling, not a leaky one.
+
+## Milestone 17
+
+**`preySizePreference` reuses `preyColorPreference`'s exact mechanism (an additive `detectionChance`
+term scored by closeness to a preferred value) rather than inventing a new one.** The two genes are
+structurally identical — a predator's "search image" tuned to one axis of a candidate's appearance
+— so `detectionChance` gained a second scored axis (relative size alongside hue) instead of a
+parallel, differently-shaped code path. This also means it inherits `preyColorPreference`'s already
+-established default philosophy directly: `0.5` (no particular bias) is a genuine mid-range value,
+not a zero-regression one, matching how `preyColorPreference` (`0.55`) and `matePreferenceHue`
+(`0.55`) were defaulted back in Milestone 4-7, before this session's later milestones' zero-default
+pattern became the norm for new Behavior/Senses genes with an available neutral point to anchor to.
+
+**Unlike `aggression`, this change needed no existing test fixes.** Both changed a formula
+unconditionally at the gene's default rather than gating behind a zero/neutral value, and both were
+verified the same way (run the full suite, see what breaks). `aggression`'s change touched *every*
+diet-eligible fish's *whether it attacks at all* — a binary gate that four existing deterministic
+tests implicitly depended on being always-true. `preySizePreference`'s change only shifts *which of
+several candidates* gets picked when more than one is in range and detectable; no existing test
+happened to depend on that specific tie-break, so none broke. This wasn't foreseeable in advance —
+confirmed by actually running the suite, not assumed from the shape of the change.

@@ -101,6 +101,9 @@ public final class FishConfig {
     /** Detection chance added when prey hue exactly matches the predator's preyColorPreference gene, tapering to 0 at maximum hue distance. */
     public double preferenceDetectionWeight = 0.5;
 
+    /** Detection chance added when prey's relative mass exactly matches the predator's preySizePreference gene (SPEC.md §5.3, Milestone 17), tapering to 0 at maximum size mismatch. */
+    public double preySizePreferenceDetectionWeight = 0.3;
+
     /** Base catch probability once a prey is detected and in range, before jaw/armor/spines/speed adjust it. */
     public double baseCatchChance = 0.5;
 
@@ -247,6 +250,7 @@ public final class FishConfig {
         requireNonNegative("fish.baseDetectionChance", baseDetectionChance);
         requireNonNegative("fish.contrastDetectionWeight", contrastDetectionWeight);
         requireNonNegative("fish.preferenceDetectionWeight", preferenceDetectionWeight);
+        requireNonNegative("fish.preySizePreferenceDetectionWeight", preySizePreferenceDetectionWeight);
         requireNonNegative("fish.baseCatchChance", baseCatchChance);
         requireNonNegative("fish.jawStrengthCatchWeight", jawStrengthCatchWeight);
         requireNonNegative("fish.armorCatchWeight", armorCatchWeight);

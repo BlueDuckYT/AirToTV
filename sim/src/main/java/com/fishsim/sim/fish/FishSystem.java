@@ -311,7 +311,7 @@ public final class FishSystem {
                 continue; // too big for this mouth (SPEC.md §4.8)
             }
             double dist = Math.hypot(fish.x(candidate) - px, fish.y(candidate) - py);
-            double detection = detectionChance(predator, candidate, fish, environment, config, dist);
+            double detection = detectionChance(predator, candidate, fish, environment, config, dist, maxPreyMass);
             if (detection > bestDetection) {
                 bestDetection = detection;
                 bestPrey = candidate;
@@ -337,7 +337,7 @@ public final class FishSystem {
 
     /** SPEC.md §4.8 camouflage: contrast against the local background, tempered by the predator's own search image. */
     private double detectionChance(int predator, int prey, FishPopulation fish, Environment environment,
-                                     FishConfig config, double distance) {
+                                     FishConfig config, double distance, double maxPreyMass) {
         float preyHue = fish.genome(prey).get(GeneRegistry.BODY_HUE_INDEX);
         float backgroundHue = environment.biomeAt(fish.x(prey), fish.y(prey)).backgroundHue;
         double contrast = hueDistance(preyHue, backgroundHue); // 0 (blends in) .. 0.5 (max contrast)
@@ -345,9 +345,17 @@ public final class FishSystem {
         float preference = fish.genome(predator).get(GeneRegistry.PREY_COLOR_PREFERENCE_INDEX);
         double preferenceMatch = 1.0 - hueDistance(preyHue, preference) / 0.5; // 1 (exact match) .. 0 (opposite)
 
+        // Prey size preference (SPEC.md §5.3 Diet, Milestone 17): same "search image" pattern as
+        // preyColorPreference above, but on relative size (this candidate's mass / this predator's
+        // own maxPreyMass ceiling) instead of hue.
+        float sizePreference = fish.genome(predator).get(GeneRegistry.PREY_SIZE_PREFERENCE_INDEX);
+        double relativeSize = maxPreyMass > 0 ? clamp01(fish.mass(prey) / maxPreyMass) : 0;
+        double sizeMatch = 1.0 - Math.abs(relativeSize - sizePreference); // 1 (exact match) .. 0 (opposite extreme)
+
         double base = config.baseDetectionChance
             + config.contrastDetectionWeight * contrast
-            + config.preferenceDetectionWeight * preferenceMatch;
+            + config.preferenceDetectionWeight * preferenceMatch
+            + config.preySizePreferenceDetectionWeight * sizeMatch;
         double distanceFactor = clamp01(1.0 - distance / config.huntRadius);
         return clamp01(base) * distanceFactor;
     }

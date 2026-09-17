@@ -51,6 +51,7 @@ selection against them showed.
 | `fleeDistance` | behavior | `[0, 150]` | `0` | How far away this fish notices a threat (a fish whose `mouthSize × mass` could eat it) and steers directly away from it, in STEERING/HYBRID mode (SPEC.md §5.3). Defaults to `0` (never flees) — the first Behavior gene to give STEERING mode any predator-avoidance at all; previously only the NEURAL brain's threat input could learn to react to danger. | "Too early wastes feeding time" (SPEC.md §5.3) — fleeing and seeking food are mutually exclusive within a tick, so a larger `fleeDistance` means giving up more feeding opportunities to threats that were often never actually going to catch this fish. Emergent from the existing food economy, not a bolted-on tax. |
 | `aggression` | behavior | `[0, 1]` | `0.7` | Per-tick probability that a hunting-capable fish actually commits to an attack attempt (SPEC.md §5.3: "likelihood to attack/chase"), checked in `FishSystem.predate()` before `attemptAttack()` — an additional filter on top of the brain's own gate in NEURAL/HYBRID mode, not a replacement for it. | "Energy spent, injury risk" (SPEC.md §5.3) — `attackAttemptEnergyCost` is charged the moment a predator commits to a lunge (win or lose), plus `failedAttackInjuryCost` specifically when the prey escapes. A more aggressive fish pays both more often. |
 | `fatStorageCapacity` | physiology | `[0.5, 2]` | `1.0` | Multiplier on `fish.baseFatStorageCapacity`; a fish's energy is clamped to this cap every tick and on a successful kill (SPEC.md §5.3: "survives famine"). Defaults to `1.0` — the cap (`baseFatStorageCapacity`, set far above anything a default population accumulates) is a no-op at the default, the same shape `visionRange` uses. | Only the portion ABOVE the neutral default of `1.0` is taxed (`fatStorageCostCoefficient × max(0, fatStorageCapacity - 1.0)`, SPEC.md §5.3: "heavier, slower") — a bigger-than-baseline reserve costs upkeep even when it isn't full. |
+| `preySizePreference` | diet | `[0, 1]` | `0.5` | Preferred prey mass as a fraction of this predator's own `maxPreyMass` ceiling (SPEC.md §5.3: "target small vs large prey") — feeds `detectionChance` the same way `preyColorPreference` already does, but on relative size instead of hue. Defaults to `0.5` (no particular bias), the same kind of genuine mid-range default `preyColorPreference`/`matePreferenceHue` use. | "Specialization" (SPEC.md §5.3) — mirrors `preyColorPreference`'s cost exactly: tuning toward one size means missing prey of other sizes, not a free upgrade to notice everything equally well. |
 
 ## Predation (SPEC.md §4.8, Milestone 6)
 
@@ -356,5 +357,22 @@ own default, the identical tension `visionRange`'s design note already worked th
 multiplier (default `1.0`, neutral) plus one-sided tax (only the portion above `1.0` costs
 anything) resolves it the same way: the cap is a no-op at default, and the cost is zero at default
 too, with both only becoming real once the gene actually evolves away from baseline.
+
+## What Milestone 17 added: prey size preference
+
+`preySizePreference` closes SPEC.md §5.3 Diet's "prey size preference" idea by reusing
+`detectionChance`'s existing "search image" pattern (Milestone 6's `preyColorPreference`) on a
+second axis: relative size (a candidate's mass divided by the predator's own `maxPreyMass`
+ceiling) instead of hue. A predator's detection roll now factors in how close a candidate's
+relative size sits to this gene's value, on top of camouflage contrast and color preference —
+whichever candidate best matches the predator's search image (color, size, or both) is the one
+most likely to be attacked.
+
+Unlike this session's zero-regression Behavior/Senses genes, this one changes an existing formula
+(`detectionChance`'s sum) unconditionally, the same kind of real, measured default `aggression`
+(Milestone 15) already accepted — verified by running the full test suite after adding it (0
+failures, no existing test needed fixing this time, unlike aggression's four). Defaults to `0.5`
+(no particular size bias), the same genuine mid-range default `preyColorPreference`/
+`matePreferenceHue` already established back in Milestone 4-7, not a neutral-by-construction one.
 
 See `SPEC.md` §5.3 for the full long-term gene list this will keep drawing from.
