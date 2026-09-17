@@ -913,3 +913,35 @@ same cost for the same lunge, the same way every predator already pays the same 
 for eating the same toxic prey regardless of its own genome. A more aggressive fish simply reaches
 this cost more often, which is enough on its own to create the SPEC-described tradeoff without
 needing a second layer of gene-scaling on the cost itself.
+
+## Milestone 16
+
+**`fatStorageCapacity` reuses `visionRange`'s "multiplier + one-sided tax" shape rather than being
+an absolute energy value, to resolve the same structural tension `visionRange`'s own design hit.**
+An energy cap needs to sit far above anything a default population could plausibly accumulate
+(`baseFatStorageCapacity = 1000`, checked against the full test suite's fish and the headless run's
+own reported average energy-per-fish, both far below it) so the cap itself never clips existing
+behavior. But a cost computed directly off that same far-above-baseline absolute number would have
+been substantial even at the gene's own default — the identical problem a hard-coded high default
+for `visionRange`'s multiplier would have created if its cost hadn't been designed as one-sided.
+The fix is the same one already proven there: a neutral `1.0` multiplier (cap = baseline, no-op)
+combined with a tax that only applies above `1.0` (so the default is genuinely free, not just
+"free in practice because nothing reaches it").
+
+**This is the simulation's first energy cap of any kind — before this milestone, energy was
+completely unbounded.** Clamping only in `stepOneFish` (the per-tick update) would have missed a
+real accumulation path: `resolveKill`'s predation gain can add a large lump of energy in one step,
+independent of the per-tick clamp's own timing. Both sites clamp to the same
+`baseFatStorageCapacity * fatStorageCapacity` value, so a kill that would overfill a predator's
+reserve wastes the excess the same way an ordinary tick's algae-eating does, rather than only
+being caught the *next* tick after already being recorded.
+
+**Excess energy from overfilling the cap is discarded, not returned to the environment as
+detritus.** Every other "energy destroyed" case in this codebase (a fish's own death, digestion
+inefficiency, cannibalism penalty) explicitly routes the lost value back to the local algae cell
+via `corpseReturnFraction` — conservation matters here (see this file's earlier entries on corpses/
+detritus). Overflow from a full fat-storage cap is different: nothing died and no food was
+"wasted" in the sense of being dropped on the ground — the fish simply couldn't physically hold any
+more of what it ate, the same way real digestion doesn't recover 100% of an overfull meal.
+Modeling it as pure loss (not redirected anywhere) keeps the mechanic simple and matches the
+gene's own framing: capacity is a hard ceiling, not a leaky one.

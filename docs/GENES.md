@@ -50,6 +50,7 @@ selection against them showed.
 | `visionRange` | senses | `[0.4, 2.5]` | `1.0` | Multiplier on how far this fish can see food cells while foraging in STEERING/HYBRID mode (scales `config.senseRadius`'s cell search, SPEC.md §5.3: "detect things farther away"). Defaults to `1.0` (neutral) — reproduces the exact fixed sense radius every fish already had before this gene existed. | Only the portion ABOVE the neutral default of `1.0` is taxed (`visionRangeCostCoefficient × max(0, visionRange - 1.0)`, SPEC.md §5.3: "energy cost") — staying at or below the default costs nothing extra; only reaching farther does. |
 | `fleeDistance` | behavior | `[0, 150]` | `0` | How far away this fish notices a threat (a fish whose `mouthSize × mass` could eat it) and steers directly away from it, in STEERING/HYBRID mode (SPEC.md §5.3). Defaults to `0` (never flees) — the first Behavior gene to give STEERING mode any predator-avoidance at all; previously only the NEURAL brain's threat input could learn to react to danger. | "Too early wastes feeding time" (SPEC.md §5.3) — fleeing and seeking food are mutually exclusive within a tick, so a larger `fleeDistance` means giving up more feeding opportunities to threats that were often never actually going to catch this fish. Emergent from the existing food economy, not a bolted-on tax. |
 | `aggression` | behavior | `[0, 1]` | `0.7` | Per-tick probability that a hunting-capable fish actually commits to an attack attempt (SPEC.md §5.3: "likelihood to attack/chase"), checked in `FishSystem.predate()` before `attemptAttack()` — an additional filter on top of the brain's own gate in NEURAL/HYBRID mode, not a replacement for it. | "Energy spent, injury risk" (SPEC.md §5.3) — `attackAttemptEnergyCost` is charged the moment a predator commits to a lunge (win or lose), plus `failedAttackInjuryCost` specifically when the prey escapes. A more aggressive fish pays both more often. |
+| `fatStorageCapacity` | physiology | `[0.5, 2]` | `1.0` | Multiplier on `fish.baseFatStorageCapacity`; a fish's energy is clamped to this cap every tick and on a successful kill (SPEC.md §5.3: "survives famine"). Defaults to `1.0` — the cap (`baseFatStorageCapacity`, set far above anything a default population accumulates) is a no-op at the default, the same shape `visionRange` uses. | Only the portion ABOVE the neutral default of `1.0` is taxed (`fatStorageCostCoefficient × max(0, fatStorageCapacity - 1.0)`, SPEC.md §5.3: "heavier, slower") — a bigger-than-baseline reserve costs upkeep even when it isn't full. |
 
 ## Predation (SPEC.md §4.8, Milestone 6)
 
@@ -335,5 +336,25 @@ happens given favorable detection/catch odds — with `aggression` defaulting to
 a real chance per tick the attempt never launches at all. Fixed by setting `AGGRESSION_INDEX = 1f`
 on the shared `apexPredatorGenome()`/inline predator-genome helpers those tests already used,
 since none of them were testing aggression itself — see `docs/DECISIONS.md` for the full reasoning.
+
+## What Milestone 16 added: an energy cap, and fat storage capacity
+
+Before this milestone, a fish's energy was completely unbounded — nothing stopped it from
+accumulating an arbitrarily large reserve given enough uneaten food. `fatStorageCapacity`
+introduces the simulation's first energy cap, clamped in both places energy can meaningfully jump
+(`FishSystem.stepOneFish`'s per-tick update, and `resolveKill`'s predation gain) so a windfall
+larger than the cap is simply wasted rather than banked — a literal mechanism for SPEC.md §5.3's
+"survives famine": a higher cap means more banked reserve to draw on when food gets scarce later.
+
+Reused `visionRange`'s exact "multiplier + one-sided tax" shape (Milestone 13) rather than making
+the gene an absolute energy value directly, for the same structural reason: an absolute cap needs
+to be set far above anything a default population could plausibly reach (`baseFatStorageCapacity =
+1000`, verified against the full test suite and the headless run's own reported average energy per
+fish, both far below it) so the cap itself never clips existing behavior — but a *cost* scaled
+directly off that same far-above-baseline number would have been substantial even at the gene's
+own default, the identical tension `visionRange`'s design note already worked through. The
+multiplier (default `1.0`, neutral) plus one-sided tax (only the portion above `1.0` costs
+anything) resolves it the same way: the cap is a no-op at default, and the cost is zero at default
+too, with both only becoming real once the gene actually evolves away from baseline.
 
 See `SPEC.md` §5.3 for the full long-term gene list this will keep drawing from.

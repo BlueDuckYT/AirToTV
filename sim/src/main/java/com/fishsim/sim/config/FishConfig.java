@@ -215,6 +215,14 @@ public final class FishConfig {
     /** Energy tax per tick per unit of visionRange above its neutral default of 1.0 (see GeneRegistry). */
     public double visionRangeCostCoefficient = 0.15;
 
+    // --- Fat storage capacity (SPEC.md §5.3 Physiology, Milestone 16) ---
+
+    /** Baseline energy cap before the fatStorageCapacity gene's multiplier — set far above anything a fish plausibly accumulates, so the cap is a no-op at the gene's default. */
+    public double baseFatStorageCapacity = 1000.0;
+
+    /** Energy tax per tick per unit of fatStorageCapacity above its neutral default of 1.0 (see GeneRegistry). */
+    public double fatStorageCostCoefficient = 0.1;
+
     public void validate() {
         requireNonNegative("fish.initialCount", initialCount);
         requirePositive("fish.maxPopulation", maxPopulation);
@@ -272,6 +280,8 @@ public final class FishConfig {
         requireNonNegative("fish.maturityAgeCostCoefficient", maturityAgeCostCoefficient);
         requirePositive("fish.maturityAgeCostFloor", maturityAgeCostFloor);
         requireNonNegative("fish.visionRangeCostCoefficient", visionRangeCostCoefficient);
+        requirePositive("fish.baseFatStorageCapacity", baseFatStorageCapacity);
+        requireNonNegative("fish.fatStorageCostCoefficient", fatStorageCostCoefficient);
     }
 
     private static void requirePositive(String name, double value) {

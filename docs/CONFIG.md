@@ -80,6 +80,8 @@ uniform across all fish.
 | `fish.meatEnergyPerMass` | double | `3.0` | Energy value of one unit of prey body mass, on top of the prey's own stored energy, when eaten. |
 | `fish.attackAttemptEnergyCost` | double | `0.05` | Energy cost charged the moment a predator commits to a lunge at a detected target (`aggression` gene, SPEC.md §5.3, Milestone 15) — win or lose. |
 | `fish.failedAttackInjuryCost` | double | `0.3` | Additional energy cost when the prey escapes the catch roll (SPEC.md §5.3, Milestone 15: "injury risk"), on top of `attackAttemptEnergyCost`. |
+| `fish.baseFatStorageCapacity` | double | `1000.0` | Baseline energy cap before the `fatStorageCapacity` gene's multiplier (SPEC.md §5.3, Milestone 16) — set far above anything a fish plausibly accumulates, so the cap is a no-op at the gene's default. |
+| `fish.fatStorageCostCoefficient` | double | `0.1` | Energy/tick tax per unit `fatStorageCapacity` sits above its neutral default of `1.0`. Staying at or below the default costs nothing. |
 | `fish.corpseReturnFraction` | double | `0.5` | Fraction of a dead fish's (stored energy + `meatEnergyPerMass * mass`), minus whatever a successful predator already ate, that returns to its current algae cell as detritus (SPEC.md §4.2/§4.8) instead of vanishing. Applies to every death. |
 | `fish.cannibalismGeneticDistanceThreshold` | double | `0.08` | Genetic distance (SPEC.md §5.2) below which an attack counts as cannibalism — still a genetic-distance proxy, not the `speciesId` a fish carries as of Milestone 7 (see `docs/GENES.md`'s "Known simplifications"). |
 | `fish.cannibalismEnergyMultiplier` | double | `0.5` | Multiplier applied to energy gained from a cannibalistic catch (SPEC.md §4.8: "can be allowed but penalized"). |

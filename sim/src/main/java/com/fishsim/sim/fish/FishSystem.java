@@ -400,7 +400,11 @@ public final class FishSystem {
         float toxicity = fish.genome(prey).get(GeneRegistry.TOXICITY_INDEX);
         double toxicityDamage = toxicity * config.toxicityDamageCoefficient;
 
-        fish.setEnergy(predator, fish.energy(predator) + gained - toxicityDamage);
+        // Fat storage capacity's cap (SPEC.md §5.3, Milestone 16) applies here too — a kill that
+        // would overfill the predator's reserve wastes the excess rather than banking it.
+        double fatStorageCapacity = fish.genome(predator).get(GeneRegistry.FAT_STORAGE_CAPACITY_INDEX);
+        double cap = config.baseFatStorageCapacity * fatStorageCapacity;
+        fish.setEnergy(predator, Math.min(fish.energy(predator) + gained - toxicityDamage, cap));
 
         // Corpse/detritus (SPEC.md §4.2): the digestion-inefficiency share returns to the
         // environment where the kill happened, same treatment as any other death.
@@ -649,6 +653,12 @@ public final class FishSystem {
         double visionRange = genome.get(GeneRegistry.VISION_RANGE_INDEX);
         double visionRangeCost = config.visionRangeCostCoefficient * Math.max(0, visionRange - 1.0) * dt;
 
+        // Fat storage capacity (SPEC.md §5.3 Physiology, Milestone 16): same one-sided-tax shape
+        // as visionRange — only carrying a bigger-than-baseline reserve costs anything, whether or
+        // not that reserve is actually full this tick (an idle stomach still needs maintaining).
+        double fatStorageCapacity = genome.get(GeneRegistry.FAT_STORAGE_CAPACITY_INDEX);
+        double fatStorageCost = config.fatStorageCostCoefficient * Math.max(0, fatStorageCapacity - 1.0) * dt;
+
         // bodyLength's modeled upside (Milestone 4): a bigger mouth eats more per tick, scaled
         // the same way as basal metabolism (mass^0.75) so bodyLength's basal-cost-to-intake
         // *ratio* doesn't itself depend on size — the real tradeoff is that movement cost is
@@ -664,7 +674,11 @@ public final class FishSystem {
         double plantDigestionEfficiency = config.digestionEfficiency * (1 - dietPosition);
 
         double newEnergy = fish.energy(i) - movementCost - basalMetabolism - temperatureCost - predationUpkeep
-            - maturityAgeCost - visionRangeCost + eaten * plantDigestionEfficiency;
+            - maturityAgeCost - visionRangeCost - fatStorageCost + eaten * plantDigestionEfficiency;
+        // Fat storage capacity's cap (SPEC.md §5.3: "survives famine"): whatever this fish can't
+        // store is simply wasted, not returned to the environment — an overfull fish doesn't get a
+        // second corpse-value credit for food it never actually digested.
+        newEnergy = Math.min(newEnergy, config.baseFatStorageCapacity * fatStorageCapacity);
         long newAge = fish.age(i) + 1;
 
         if (newEnergy <= 0 || newAge >= config.maxAgeTicks) {

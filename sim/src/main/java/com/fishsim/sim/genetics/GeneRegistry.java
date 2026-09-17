@@ -325,6 +325,25 @@ public final class GeneRegistry {
             + "exchange for more feeding opportunities taken, rather than paying nothing extra for "
             + "attacking every single opportunity for free."));
 
+    // --- Milestone 16 (SPEC.md §5.3 Physiology: "Fat storage capacity"). ---
+
+    public static final int FAT_STORAGE_CAPACITY_INDEX = STANDARD.register(new GeneDef(
+        "fatStorageCapacity", "Fat Storage Capacity", "physiology",
+        0.5f, 2f, 1f, 0.15f,
+        "Multiplier on FishConfig.baseFatStorageCapacity (SPEC.md §5.3: \"survives famine\"): a "
+            + "fish's energy is clamped to this cap (config.baseFatStorageCapacity * this gene) "
+            + "every tick in FishSystem.stepOneFish and on a successful kill in resolveKill, so a "
+            + "well-fed fish can only bank so much of a windfall before it's wasted rather than "
+            + "stored. Defaults to 1.0 (the same one-sided-tax pattern visionRange uses, see its "
+            + "own doc): baseFatStorageCapacity is set far above anything a fish plausibly "
+            + "accumulates under the existing food economy, so the cap itself is a no-op for a "
+            + "default-gened population, verified against the full test suite. Cost (SPEC.md §5.3: "
+            + "\"heavier, slower\"): only the portion ABOVE the neutral default of 1.0 is taxed "
+            + "(fatStorageCostCoefficient * max(0, fatStorageCapacity - 1.0)) — carrying a bigger "
+            + "reserve than baseline costs a small ongoing metabolic upkeep even when that reserve "
+            + "isn't full, the same 'staying at the default is free, only exceeding it costs "
+            + "something' shape visionRange already established for this session's Senses gene."));
+
     public GeneRegistry() {
     }
 }
