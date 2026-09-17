@@ -1024,3 +1024,37 @@ same-species-dense area (many neighbors within `separationRadius` simultaneously
 make the cost scale with local crowding rather than with the actual behavioral commitment "this
 fish is in conflict this tick" — the latter is what SPEC.md §5.3's "fights cost energy" describes,
 a cost of *fighting*, not a cost proportional to how many potential opponents happen to be nearby.
+
+## Milestone 20
+
+**`huntingStyle` only adds pursuit movement — `attemptAttack`'s detection/catch mechanics are
+completely untouched.** This was a deliberate scope boundary: the gene could have also modulated
+`detectionChance` or `catchChance` (e.g., a pursuing fish being "louder"/more detectable, or an
+ambush fish getting a stealth bonus), but that would have meant reasoning about interactions with
+`preyColorPreference`/`preySizePreference`'s existing detection terms and `aggression`'s existing
+attempt-gating simultaneously — three gene effects touching the same formula instead of one gene
+touching a clearly separate concern (movement vs. the roll itself). Keeping `attemptAttack` as pure
+"whatever's in range now, on this tick's roll" and letting `huntingStyle` only decide how a
+predator gets into range in the first place is the same "narrower scope now" reasoning `visionRange`
+used to justify not touching `mateSearchRadius`/`huntRadius` alongside its own food-sensing change.
+
+**The cost is emergent from the *existing* movement-cost formula, not a new coefficient — the
+first gene this session to lean on `movementCost` itself as its entire cost mechanism.** Every
+other Stage-1 steering addition (`schoolingCohesion`/`Alignment`, `fleeDistance`, `preferredDepth`)
+either paid no direct cost at all (purely opportunity-cost-shaped) or had its own dedicated tax.
+`huntingStyle` doesn't need either: a fish that steers toward prey is, mechanically, just moving —
+and this codebase already prices movement by speed² × mass every tick, for every fish, regardless
+of why it's moving. Pursuing is expensive for exactly the reason ordinary swimming is expensive,
+which is the most literal possible reading of SPEC.md §5.3's "pursuit needs speed": it needs
+covering distance, and covering distance already costs energy here.
+
+**`nearestPrey` mirrors `nearestThreat`'s structure almost line-for-line, rather than sharing code
+with it.** Both scan the same kind of spatial-hash neighbor list for "the closest fish matching a
+mass-based predicate," differing only in which side of the `mouthSize * mass` comparison they
+check and what they return null for. A shared parameterized helper was considered; kept separate
+because the two predicates read from different fish (attacker's own mass vs. every candidate's
+mouth for `nearestThreat`; this fish's own `maxPreyMass` vs. every candidate's mass for
+`nearestPrey`) and forcing them through one abstraction would have made both harder to read for a
+marginal reduction in duplication — consistent with this project's general preference (see
+CLAUDE.md's guidance and this file's own restraint elsewhere) for three similar lines over a
+premature shared abstraction.

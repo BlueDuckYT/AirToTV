@@ -401,6 +401,30 @@ public final class GeneRegistry {
             + "was actually close enough to trigger the extra push that tick — no intruder, no fight, "
             + "no cost, an emergent-ish charge rather than a flat permanent tax."));
 
+    // --- Milestone 20 (SPEC.md §5.3 Behavior: "Hunting style"). ---
+
+    public static final int HUNTING_STYLE_INDEX = STANDARD.register(new GeneDef(
+        "huntingStyle", "Hunting Style", "behavior",
+        0f, 1f, 0f, 0.15f,
+        "Ambush (0) vs. pursuit (1) hunting (SPEC.md §5.3). A hunting-capable fish (diet >= "
+            + "minCarnivoryToHunt) with huntingStyle > 0 actively steers toward the nearest "
+            + "catchable candidate within huntRadius (FishSystem.stepOneFish, STEERING/HYBRID mode) "
+            + "instead of only attacking whatever wanders into range on its own — the first active "
+            + "hunting movement this simulation has ever had; predation itself (attemptAttack's "
+            + "detection/catch rolls) is unchanged regardless of this gene. Defaults to 0 (pure "
+            + "ambush: stay put and wait, exactly the predation behavior every fish already had "
+            + "before this gene existed), the same zero-regression pattern fleeDistance/"
+            + "schoolingCohesion use — verified against the full test suite. Cost (SPEC.md §5.3: "
+            + "\"ambush needs camouflage; pursuit needs speed\"): not a direct tax — closing distance "
+            + "on prey means covering ground, so a pursuing fish pays the same movementCost formula "
+            + "every fish already pays for moving at all (speed² × mass), an emergent cost from the "
+            + "existing physics rather than a bolted-on number. The other half of SPEC's framing "
+            + "(pursuit needs speed) is likewise emergent, not enforced: a pursuing fish with low "
+            + "metabolismRate (and so a low speedMultiplier, see FishSystem's speed-cap logic) closes "
+            + "distance slower without actually catching more prey for its trouble, while a high-"
+            + "metabolism pursuer closes distance faster — the gene doesn't require speed to pursue, "
+            + "it's just that pursuing without it accomplishes comparatively little."));
+
     public GeneRegistry() {
     }
 }

@@ -517,6 +517,23 @@ public final class FishSystem {
             if (Math.abs(depthDy) > 1e-9) {
                 ay += config.preferredDepthWeight * Math.signum(depthDy);
             }
+
+            // Hunting style (SPEC.md §5.3 Behavior, Milestone 20): a hunting-capable fish with
+            // huntingStyle > 0 actively pursues the nearest catchable candidate instead of only
+            // waiting for one to wander into attemptAttack's own range. Gated behind both a
+            // non-zero gene value and diet eligibility so a herbivore or an unevolved carnivore
+            // pays no extra query cost — defaults to 0 (pure ambush, see GeneRegistry).
+            float huntingStyle = fish.genome(i).get(GeneRegistry.HUNTING_STYLE_INDEX);
+            if (huntingStyle > 0 && fish.genome(i).get(GeneRegistry.DIET_POSITION_INDEX) >= config.minCarnivoryToHunt) {
+                double[] prey = nearestPrey(i, fish, config, config.huntRadius);
+                if (prey != null) {
+                    double preyDist = Math.hypot(prey[0], prey[1]);
+                    if (preyDist > 1e-9) {
+                        ax += config.huntingPursuitWeight * huntingStyle * (prey[0] / preyDist);
+                        ay += config.huntingPursuitWeight * huntingStyle * (prey[1] / preyDist);
+                    }
+                }
+            }
         }
 
         // Separation: a soft push away from nearby fish (SPEC.md §4.3: fish-fish collisions are
@@ -954,6 +971,45 @@ public final class FishSystem {
             }
             double theirMouthMass = candidateGenome.get(GeneRegistry.MOUTH_SIZE_INDEX) * fish.mass(c);
             if (selfMass > theirMouthMass) {
+                continue;
+            }
+            double dx = fish.x(c) - px;
+            double dy = fish.y(c) - py;
+            double dist2 = dx * dx + dy * dy;
+            if (dist2 < bestDist2) {
+                bestDist2 = dist2;
+                bestDx = dx;
+                bestDy = dy;
+                found = true;
+            }
+        }
+        return found ? new double[]{bestDx, bestDy} : null;
+    }
+
+    /**
+     * The nearest fish within {@code radius} that this predator's mouth could catch (mass <=
+     * mouthSize * this predator's own mass — the same size ceiling {@code attemptAttack} enforces,
+     * though not its detection/catch rolls), as a {@code [dx, dy]} vector toward it — or
+     * {@code null} if none is in range. Backs the {@code huntingStyle} gene's pursuit steering
+     * (Milestone 20); {@code attemptAttack} itself is unaffected by this gene.
+     */
+    private double[] nearestPrey(int i, FishPopulation fish, FishConfig config, double radius) {
+        double px = fish.x(i);
+        double py = fish.y(i);
+        double maxPreyMass = fish.genome(i).get(GeneRegistry.MOUTH_SIZE_INDEX) * fish.mass(i);
+        neighborBuffer.clear();
+        spatialHash.queryRadius(px, py, radius, fish.xs(), fish.ys(), neighborBuffer);
+
+        double bestDist2 = Double.MAX_VALUE;
+        double bestDx = 0;
+        double bestDy = 0;
+        boolean found = false;
+        for (int n = 0; n < neighborBuffer.size(); n++) {
+            int c = neighborBuffer.get(n);
+            if (c == i || c >= fish.count() || fish.energy(c) <= 0) { // see evaluateBrain's identical guard for why
+                continue;
+            }
+            if (fish.mass(c) > maxPreyMass) {
                 continue;
             }
             double dx = fish.x(c) - px;

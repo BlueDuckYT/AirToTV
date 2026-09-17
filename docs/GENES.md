@@ -54,6 +54,7 @@ selection against them showed.
 | `preySizePreference` | diet | `[0, 1]` | `0.5` | Preferred prey mass as a fraction of this predator's own `maxPreyMass` ceiling (SPEC.md §5.3: "target small vs large prey") — feeds `detectionChance` the same way `preyColorPreference` already does, but on relative size instead of hue. Defaults to `0.5` (no particular bias), the same kind of genuine mid-range default `preyColorPreference`/`matePreferenceHue` use. | "Specialization" (SPEC.md §5.3) — mirrors `preyColorPreference`'s cost exactly: tuning toward one size means missing prey of other sizes, not a free upgrade to notice everything equally well. |
 | `preferredDepth` | behavior | `[0, 1]` | `0.5` | Where this fish tends to stay, as a fraction of `worldHeight` (SPEC.md §4.9: `y=0` shallow, `y=worldHeight` deep). Steers toward it with a constant-magnitude pull (`preferredDepthWeight`, STEERING/HYBRID), alongside wander/seek-food/schooling. Defaults to `0.5` (mid-water), a genuine value like `preySizePreference`. | "Environment-dependent" (SPEC.md §5.3) — not a direct tax: a fixed depth preference is only as good as that depth's local temperature/food relative to this fish's own genes, an emergent opportunity cost from the existing environment gradient. |
 | `territoriality` | behavior | `[0, 1]` | `0` | Extra repulsion against same-species neighbors within the existing `separationRadius` query (SPEC.md §5.3: "defends a home area" — read here as defending immediate personal space, not a remembered birth location). Defaults to `0` (no extra push beyond ordinary separation), the same "hasn't evolved this yet" pattern `schoolingCohesion`/`fleeDistance` use. | "Fights cost energy" (SPEC.md §5.3) — `territorialFightEnergyCost` is charged once per tick a same-species neighbor actually triggers the extra push; no intruder, no cost. |
+| `huntingStyle` | behavior | `[0, 1]` | `0` | Ambush (0) vs. pursuit (1) — a hunting-capable fish steers toward the nearest catchable candidate within `huntRadius` instead of only waiting for one to wander into range (SPEC.md §5.3). `attemptAttack`'s detection/catch rolls are unaffected. Defaults to `0` (pure ambush, the predation behavior every fish already had), the same zero-regression pattern `fleeDistance` uses. | "Ambush needs camouflage; pursuit needs speed" (SPEC.md §5.3) — not a direct tax: closing distance means covering ground, so it costs the same `movementCost` (speed² × mass) every fish already pays for moving at all. |
 
 ## Predation (SPEC.md §4.8, Milestone 6)
 
@@ -158,15 +159,10 @@ something to loosen until it's green again.
   scatter a newborn inside it (`reproductionScatterRadius` isn't barrier-aware). Not fixed:
   narrow edge case, and the fish isn't stuck forever — it just can't move through the barrier
   from inside, so it either finds food where it is or starves, same as anywhere else.
-- **No active hunting/chase steering.** A carnivorous fish doesn't move toward prey; predation is
-  purely opportunistic proximity + a detection/catch roll each tick. SPEC.md §5.3 lists "hunting
-  style: ambush (wait) vs. pursuit (chase)" as a future gene — v1 predation behaves like a
-  population entirely of ambush hunters. See `docs/DECISIONS.md` for why.
-- **No prey size *preference*, only a hard mouth-size limit.** SPEC.md §5.3 lists a separate
-  "prey size preference" gene (targeting small vs. large within what's catchable); not added —
-  `mouthSize` alone already creates a real tradeoff (bigger mouth reaches more potential prey but
-  costs nothing extra to have, so there's no pressure *against* a large mouth on its own besides
-  what bodyLength already costs).
+- **Active hunting/chase steering exists (`huntingStyle`, Milestone 20) but defaults to off.** A
+  fish with the default `huntingStyle=0` still doesn't move toward prey — predation is purely
+  opportunistic proximity + a detection/catch roll each tick for the whole population until some
+  of it evolves pursuit. See "What Milestone 20 added" below.
 - **Cannibalism penalty still uses raw genetic distance, not the `speciesId` a fish now actually
   carries.** Milestone 7 added a real species concept (`com.fishsim.sim.species`), but
   `resolveKill()` wasn't switched over to check `fish.speciesId(predator) == fish.speciesId(prey)`
@@ -418,5 +414,27 @@ Defaults to `0` (no extra push beyond what every fish already gets from ordinary
 same pattern `schoolingCohesion`/`Alignment`/`fleeDistance` use. Cost ("fights cost energy") is
 charged once per tick, not per neighbor, specifically when a same-species neighbor was close enough
 to trigger the extra push that tick — no conflict, no cost, rather than a flat permanent tax.
+
+## What Milestone 20 added: the first active hunting movement
+
+`huntingStyle` closes SPEC.md §5.3 Behavior's "hunting style" idea and gives predation its first
+active pursuit movement — `docs/GENES.md`'s "known simplifications" section had flagged "no active
+hunting/chase steering" as a real gap since Milestone 6 (predation was purely opportunistic
+proximity plus a detection/catch roll each tick; a carnivore never moved toward prey). A new
+`nearestPrey` helper (mirroring `fleeDistance`'s `nearestThreat` almost exactly, but finding the
+nearest *catchable* fish instead of the nearest *threat*) backs a pursuit force in
+`FishSystem.stepOneFish`, gated behind both a non-zero gene value and the same
+`minCarnivoryToHunt` diet eligibility `attemptAttack` already uses. `attemptAttack` itself — the
+detection/catch rolls, `maxHuntCandidatesPerAttempt`'s performance cap, everything about whether a
+lunge actually lands — is completely unaffected by this gene; `huntingStyle` only changes whether a
+predator closes distance on a candidate before that existing mechanism runs.
+
+Defaults to `0` (pure ambush — stay put, exactly the predation behavior every fish already had
+before this gene existed), the same zero-regression pattern `fleeDistance` established. Cost
+(SPEC.md §5.3: "ambush needs camouflage; pursuit needs speed") is deliberately not a direct tax:
+closing distance on prey means covering ground, so a pursuing fish simply pays the same
+`movementCost` formula (speed² × mass) every fish already pays for moving at all — an emergent
+cost from existing physics, the same pattern `fleeDistance`'s and `preferredDepth`'s costs use,
+rather than a bolted-on coefficient.
 
 See `SPEC.md` §5.3 for the full long-term gene list this will keep drawing from.

@@ -218,6 +218,11 @@ public final class FishConfig {
     /** Energy cost charged once per tick a territoriality > 0 fish actually has a same-species neighbor within separationRadius, scaled by the gene's own value. */
     public double territorialFightEnergyCost = 0.2;
 
+    // --- Hunting style (SPEC.md §5.3 Behavior, Milestone 20) ---
+
+    /** Steering weight for pursuing the nearest catchable candidate within huntRadius, scaled by the huntingStyle gene. */
+    public double huntingPursuitWeight = 40.0;
+
     // --- Maturity age (SPEC.md §5.3 Reproduction, Milestone 12) ---
 
     /** The maturityAge gene's permanent metabolic tax = maturityAgeCostCoefficient / (maturityAge + maturityAgeCostFloor). */
@@ -267,6 +272,7 @@ public final class FishConfig {
         requireNonNegative("fish.preferredDepthWeight", preferredDepthWeight);
         requireNonNegative("fish.territorialPushWeight", territorialPushWeight);
         requireNonNegative("fish.territorialFightEnergyCost", territorialFightEnergyCost);
+        requireNonNegative("fish.huntingPursuitWeight", huntingPursuitWeight);
         requireNonNegative("fish.baseCatchChance", baseCatchChance);
         requireNonNegative("fish.jawStrengthCatchWeight", jawStrengthCatchWeight);
         requireNonNegative("fish.armorCatchWeight", armorCatchWeight);
