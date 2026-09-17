@@ -522,6 +522,13 @@ public final class FishSystem {
         // Separation: a soft push away from nearby fish (SPEC.md §4.3: fish-fish collisions are
         // soft separation only). Runs in every brain mode — a physical personal-space constraint,
         // not an optional steering choice (see docs/DECISIONS.md).
+        //
+        // Territoriality (SPEC.md §5.3 Behavior, Milestone 19) rides the same query/loop: an extra
+        // push against same-species neighbors specifically, scaled by this fish's own territoriality
+        // gene, on top of the ordinary separation every fish already gets from everyone.
+        float territoriality = fish.genome(i).get(GeneRegistry.TERRITORIALITY_INDEX);
+        int selfSpecies = fish.speciesId(i);
+        boolean territorialConflictThisTick = false;
         neighborBuffer.clear();
         spatialHash.queryRadius(px, py, config.separationRadius, fish.xs(), fish.ys(), neighborBuffer);
         for (int n = 0; n < neighborBuffer.size(); n++) {
@@ -539,6 +546,13 @@ public final class FishSystem {
             double push = config.separationWeight / dist2;
             ax += push * (dx / dist);
             ay += push * (dy / dist);
+
+            if (territoriality > 0 && selfSpecies != FishPopulation.NO_SPECIES && fish.speciesId(j) == selfSpecies) {
+                territorialConflictThisTick = true;
+                double territorialPush = config.territorialPushWeight * territoriality / dist2;
+                ax += territorialPush * (dx / dist);
+                ay += territorialPush * (dy / dist);
+            }
         }
 
         // Neural brain (SPEC.md §4.6 Stage 2, Milestone 9).
@@ -679,6 +693,12 @@ public final class FishSystem {
         double fatStorageCapacity = genome.get(GeneRegistry.FAT_STORAGE_CAPACITY_INDEX);
         double fatStorageCost = config.fatStorageCostCoefficient * Math.max(0, fatStorageCapacity - 1.0) * dt;
 
+        // Territoriality (SPEC.md §5.3, Milestone 19): "fights cost energy" — charged only for a
+        // tick where a same-species neighbor actually triggered the extra push above; no conflict,
+        // no cost, unlike the flat per-tick taxes above.
+        double territorialFightCost = territorialConflictThisTick
+            ? config.territorialFightEnergyCost * territoriality * dt : 0;
+
         // bodyLength's modeled upside (Milestone 4): a bigger mouth eats more per tick, scaled
         // the same way as basal metabolism (mass^0.75) so bodyLength's basal-cost-to-intake
         // *ratio* doesn't itself depend on size — the real tradeoff is that movement cost is
@@ -694,7 +714,7 @@ public final class FishSystem {
         double plantDigestionEfficiency = config.digestionEfficiency * (1 - dietPosition);
 
         double newEnergy = fish.energy(i) - movementCost - basalMetabolism - temperatureCost - predationUpkeep
-            - maturityAgeCost - visionRangeCost - fatStorageCost + eaten * plantDigestionEfficiency;
+            - maturityAgeCost - visionRangeCost - fatStorageCost - territorialFightCost + eaten * plantDigestionEfficiency;
         // Fat storage capacity's cap (SPEC.md §5.3: "survives famine"): whatever this fish can't
         // store is simply wasted, not returned to the environment — an overfull fish doesn't get a
         // second corpse-value credit for food it never actually digested.

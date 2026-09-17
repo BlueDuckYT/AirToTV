@@ -210,6 +210,14 @@ public final class FishConfig {
     /** Constant-magnitude steering weight pulling toward preferredDepth * worldHeight — deliberately weaker than seekFoodWeight, so hunger still wins out over a depth preference. */
     public double preferredDepthWeight = 15.0;
 
+    // --- Territoriality (SPEC.md §5.3 Behavior, Milestone 19) ---
+
+    /** Extra repulsion strength (same units/formula as separationWeight) against same-species neighbors, scaled by the territoriality gene. */
+    public double territorialPushWeight = 150.0;
+
+    /** Energy cost charged once per tick a territoriality > 0 fish actually has a same-species neighbor within separationRadius, scaled by the gene's own value. */
+    public double territorialFightEnergyCost = 0.2;
+
     // --- Maturity age (SPEC.md §5.3 Reproduction, Milestone 12) ---
 
     /** The maturityAge gene's permanent metabolic tax = maturityAgeCostCoefficient / (maturityAge + maturityAgeCostFloor). */
@@ -257,6 +265,8 @@ public final class FishConfig {
         requireNonNegative("fish.preferenceDetectionWeight", preferenceDetectionWeight);
         requireNonNegative("fish.preySizePreferenceDetectionWeight", preySizePreferenceDetectionWeight);
         requireNonNegative("fish.preferredDepthWeight", preferredDepthWeight);
+        requireNonNegative("fish.territorialPushWeight", territorialPushWeight);
+        requireNonNegative("fish.territorialFightEnergyCost", territorialFightEnergyCost);
         requireNonNegative("fish.baseCatchChance", baseCatchChance);
         requireNonNegative("fish.jawStrengthCatchWeight", jawStrengthCatchWeight);
         requireNonNegative("fish.armorCatchWeight", armorCatchWeight);

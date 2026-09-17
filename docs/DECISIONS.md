@@ -993,3 +993,34 @@ single-biome default) or something significant in a biome-mapped one. Writing an
 would have meant inventing a cost that doesn't track what "environment-dependent" actually means;
 leaving it to fall out of `Environment.temperatureAt`'s depth gradient and whatever biome variation
 exists keeps the gene honest about being contextual rather than universally costly.
+
+## Milestone 19
+
+**`territoriality` reinterprets "defends a home area" as "defends immediate personal space" rather
+than implementing a literal remembered birth location, specifically to avoid repeating a bug this
+session already hit once.** A persisted "home" would have meant a new per-fish field threaded
+through `FishPopulation` (its array, constructor, `spawn`, swap-remove in `remove`, and
+`ensureCapacity`'s growth) *and* both save/load DTOs (`WorldSnapshot.FishRecord`,
+`WorldSave.FishRecord`) — the exact shape of change that produced Milestone 10's real bug
+(`wanderAngle` missing from `WorldSave`, caught only by `WorldSaveTest`'s continuation-equivalence
+check, not by any point-in-time inspection). Given that this simulation has no burrows, nests, or
+other fixed structures to actually return to (SPEC.md §5.3's "ideas to consider" list treats
+burrowing as its own separate future gene, implying territoriality isn't assumed to need one), "the
+space this fish currently occupies" is a defensible reading of "home area" that sidesteps the whole
+persistence surface — riding the existing per-tick separation query instead of adding a new
+long-lived field and its associated save/load risk.
+
+**The extra push rides the same spatial query as ordinary separation, rather than a second one.**
+`FishSystem.stepOneFish` already runs one `spatialHash.queryRadius` per tick per fish for
+separation (Milestone 2) — the cheapest way to add territoriality's same-species-specific
+repulsion was inside that existing loop's neighbor iteration, checking `speciesId` equality and
+scaling by the gene, rather than a second query at a different radius. This also means territorial
+conflict and ordinary separation share the exact same distance-falloff shape (`weight / dist2`),
+so a territorial fish's push against a same-species neighbor is a strict, consistent intensification
+of the personal-space push every fish already exerts on everyone, not a differently-shaped force.
+
+**The fight cost is charged once per tick, not once per same-species neighbor in range.** A
+same-species-dense area (many neighbors within `separationRadius` simultaneously) would otherwise
+make the cost scale with local crowding rather than with the actual behavioral commitment "this
+fish is in conflict this tick" — the latter is what SPEC.md §5.3's "fights cost energy" describes,
+a cost of *fighting*, not a cost proportional to how many potential opponents happen to be nearby.

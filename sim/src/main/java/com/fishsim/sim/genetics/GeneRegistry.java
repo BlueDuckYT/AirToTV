@@ -381,6 +381,26 @@ public final class GeneRegistry {
             + "existing environment gradient (Environment.temperatureAt, AlgaeGrid growth) rather "
             + "than a bolted-on number, the same pattern schoolingCohesion/Alignment's cost uses."));
 
+    // --- Milestone 19 (SPEC.md §5.3 Behavior: "Territoriality"). ---
+
+    public static final int TERRITORIALITY_INDEX = STANDARD.register(new GeneDef(
+        "territoriality", "Territoriality", "behavior",
+        0f, 1f, 0f, 0.1f,
+        "How aggressively this fish defends its immediate personal space against its own species "
+            + "(SPEC.md §5.3: \"defends a home area\") — implemented as an extra repulsion force on "
+            + "top of the ordinary separationWeight push, applied only to same-species neighbors "
+            + "within the same already-queried separationRadius FishSystem.stepOneFish's separation "
+            + "loop uses (Milestone 2), not a second spatial query or a remembered birth-location "
+            + "'home' — a home *area* worth defending isn't really distinct from 'the space this "
+            + "fish currently occupies' in a world with no burrows/nests (SPEC.md §5.3's own "
+            + "'ideas to consider' list separately suggests burrowing as a future, distinct gene). "
+            + "Defaults to 0 (no extra push beyond ordinary separation) — the same 'hasn't evolved "
+            + "this yet' pattern schoolingCohesion/Alignment/fleeDistance use, verified against the "
+            + "full test suite. Cost (SPEC.md §5.3: \"fights cost energy\"): territorialFightEnergyCost "
+            + "is charged once per tick, scaled by this gene, but only when a same-species neighbor "
+            + "was actually close enough to trigger the extra push that tick — no intruder, no fight, "
+            + "no cost, an emergent-ish charge rather than a flat permanent tax."));
+
     public GeneRegistry() {
     }
 }

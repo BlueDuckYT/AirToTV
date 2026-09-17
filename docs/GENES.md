@@ -53,6 +53,7 @@ selection against them showed.
 | `fatStorageCapacity` | physiology | `[0.5, 2]` | `1.0` | Multiplier on `fish.baseFatStorageCapacity`; a fish's energy is clamped to this cap every tick and on a successful kill (SPEC.md §5.3: "survives famine"). Defaults to `1.0` — the cap (`baseFatStorageCapacity`, set far above anything a default population accumulates) is a no-op at the default, the same shape `visionRange` uses. | Only the portion ABOVE the neutral default of `1.0` is taxed (`fatStorageCostCoefficient × max(0, fatStorageCapacity - 1.0)`, SPEC.md §5.3: "heavier, slower") — a bigger-than-baseline reserve costs upkeep even when it isn't full. |
 | `preySizePreference` | diet | `[0, 1]` | `0.5` | Preferred prey mass as a fraction of this predator's own `maxPreyMass` ceiling (SPEC.md §5.3: "target small vs large prey") — feeds `detectionChance` the same way `preyColorPreference` already does, but on relative size instead of hue. Defaults to `0.5` (no particular bias), the same kind of genuine mid-range default `preyColorPreference`/`matePreferenceHue` use. | "Specialization" (SPEC.md §5.3) — mirrors `preyColorPreference`'s cost exactly: tuning toward one size means missing prey of other sizes, not a free upgrade to notice everything equally well. |
 | `preferredDepth` | behavior | `[0, 1]` | `0.5` | Where this fish tends to stay, as a fraction of `worldHeight` (SPEC.md §4.9: `y=0` shallow, `y=worldHeight` deep). Steers toward it with a constant-magnitude pull (`preferredDepthWeight`, STEERING/HYBRID), alongside wander/seek-food/schooling. Defaults to `0.5` (mid-water), a genuine value like `preySizePreference`. | "Environment-dependent" (SPEC.md §5.3) — not a direct tax: a fixed depth preference is only as good as that depth's local temperature/food relative to this fish's own genes, an emergent opportunity cost from the existing environment gradient. |
+| `territoriality` | behavior | `[0, 1]` | `0` | Extra repulsion against same-species neighbors within the existing `separationRadius` query (SPEC.md §5.3: "defends a home area" — read here as defending immediate personal space, not a remembered birth location). Defaults to `0` (no extra push beyond ordinary separation), the same "hasn't evolved this yet" pattern `schoolingCohesion`/`fleeDistance` use. | "Fights cost energy" (SPEC.md §5.3) — `territorialFightEnergyCost` is charged once per tick a same-species neighbor actually triggers the extra push; no intruder, no cost. |
 
 ## Predation (SPEC.md §4.8, Milestone 6)
 
@@ -393,5 +394,29 @@ whatever that depth's actual temperature/food happen to be relative to this fish
 `optimalTemperature`/`dietPosition` — an emergent opportunity cost that falls out of the existing
 temperature-by-depth gradient and algae distribution, the same pattern `schoolingCohesion`/
 `Alignment`'s cost already uses, rather than a bolted-on coefficient.
+
+## What Milestone 19 added: territoriality, reinterpreted for a world with no burrows
+
+`territoriality` closes SPEC.md §5.3 Behavior's "territoriality" idea, but deliberately not as a
+literal "remembered home location" — this simulation has no burrows, nests, or other fixed
+structures a fish could return to (SPEC.md §5.3's own "ideas to consider" list separately suggests
+burrowing as a distinct future gene), so a "home area" worth defending isn't really distinct from
+"the space this fish currently occupies." Implemented that way: `FishSystem.stepOneFish`'s existing
+separation loop (Milestone 2, the same spatial query every fish already runs every tick) gained an
+extra repulsion term against same-species neighbors specifically, scaled by this gene, riding the
+same query rather than adding a second one or a persisted per-fish "home" field.
+
+A persisted home location was considered and rejected: it would have meant threading a new field
+through `FishPopulation` (allocation, spawn, swap-remove, capacity growth) *and* both save/load
+paths (`WorldSnapshot.FishRecord`, `WorldSave.FishRecord`) — exactly the kind of multi-site change
+that already caused a real bug once this session (`wanderAngle` was missing from `WorldSave` until
+`WorldSaveTest` caught it, Milestone 10). Reusing the existing separation query avoids that surface
+entirely for a gene whose behavioral intent (repel same-species intruders) doesn't actually need a
+remembered location to express.
+
+Defaults to `0` (no extra push beyond what every fish already gets from ordinary separation), the
+same pattern `schoolingCohesion`/`Alignment`/`fleeDistance` use. Cost ("fights cost energy") is
+charged once per tick, not per neighbor, specifically when a same-species neighbor was close enough
+to trigger the extra push that tick — no conflict, no cost, rather than a flat permanent tax.
 
 See `SPEC.md` §5.3 for the full long-term gene list this will keep drawing from.
