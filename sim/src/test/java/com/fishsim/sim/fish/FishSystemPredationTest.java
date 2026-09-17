@@ -43,6 +43,9 @@ class FishSystemPredationTest {
         values[GeneRegistry.MOUTH_SIZE_INDEX] = 1.5f;
         values[GeneRegistry.JAW_STRENGTH_INDEX] = 1f;
         values[GeneRegistry.BODY_LENGTH_INDEX] = 2f;
+        // aggression defaults to 0.7 (Milestone 15), not 1 — these tests want a guaranteed attack
+        // attempt every tick, not an occasional skipped one.
+        values[GeneRegistry.AGGRESSION_INDEX] = 1f;
         return new Genome(values);
     }
 

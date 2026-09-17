@@ -49,6 +49,7 @@ selection against them showed.
 | `maturityAge` | reproduction | `[0, 3000]` | `0` | Minimum age (ticks) before this fish can reproduce at all (SPEC.md §5.3: "when reproduction starts"), checked before `reproductionEnergyThreshold`. Defaults to 0 (no minimum), matching the population's behavior before this gene existed. | A low value pays a small *permanent* metabolic tax for the fish's whole life (`maturityAgeCostCoefficient / (maturityAge + maturityAgeCostFloor)`) — see below for why the cost is modeled directly rather than left emergent. A high value risks dying of anything else before ever getting a single chance to reproduce. |
 | `visionRange` | senses | `[0.4, 2.5]` | `1.0` | Multiplier on how far this fish can see food cells while foraging in STEERING/HYBRID mode (scales `config.senseRadius`'s cell search, SPEC.md §5.3: "detect things farther away"). Defaults to `1.0` (neutral) — reproduces the exact fixed sense radius every fish already had before this gene existed. | Only the portion ABOVE the neutral default of `1.0` is taxed (`visionRangeCostCoefficient × max(0, visionRange - 1.0)`, SPEC.md §5.3: "energy cost") — staying at or below the default costs nothing extra; only reaching farther does. |
 | `fleeDistance` | behavior | `[0, 150]` | `0` | How far away this fish notices a threat (a fish whose `mouthSize × mass` could eat it) and steers directly away from it, in STEERING/HYBRID mode (SPEC.md §5.3). Defaults to `0` (never flees) — the first Behavior gene to give STEERING mode any predator-avoidance at all; previously only the NEURAL brain's threat input could learn to react to danger. | "Too early wastes feeding time" (SPEC.md §5.3) — fleeing and seeking food are mutually exclusive within a tick, so a larger `fleeDistance` means giving up more feeding opportunities to threats that were often never actually going to catch this fish. Emergent from the existing food economy, not a bolted-on tax. |
+| `aggression` | behavior | `[0, 1]` | `0.7` | Per-tick probability that a hunting-capable fish actually commits to an attack attempt (SPEC.md §5.3: "likelihood to attack/chase"), checked in `FishSystem.predate()` before `attemptAttack()` — an additional filter on top of the brain's own gate in NEURAL/HYBRID mode, not a replacement for it. | "Energy spent, injury risk" (SPEC.md §5.3) — `attackAttemptEnergyCost` is charged the moment a predator commits to a lunge (win or lose), plus `failedAttackInjuryCost` specifically when the prey escapes. A more aggressive fish pays both more often. |
 
 ## Predation (SPEC.md §4.8, Milestone 6)
 
@@ -305,5 +306,34 @@ behavior was involved; any 23rd gene, with any default, would have done the same
 diverging on two widely-ranged genes (`bodyLength` and `maturityAge`) instead of one, for margin
 that should survive quite a few more registry-growing milestones, not just today's gene count — see
 `docs/DECISIONS.md` for the full reasoning and why the fix was to the test, not the gene.
+
+## What Milestone 15 added: aggression, and predation's first real attempt cost
+
+`aggression` gates whether a hunting-capable fish actually commits to an attack this tick at all
+(SPEC.md §5.3: "likelihood to attack/chase") — before this milestone, every diet-eligible
+STEERING-mode fish attempted an attack on its best-detected candidate every single tick, with no
+notion of "choosing" to hold back. Unlike this session's more recent Behavior genes
+(`schoolingCohesion`/`Alignment`, `fleeDistance`), which specifically default to `0`/neutral to
+guarantee zero behavior change, `aggression` defaults to `0.7` — a genuine mid-range value, the
+same kind of default `dietPosition`/`matePreferenceHue`/`jawStrength` have used since Milestone
+4-7. There was no equivalent zero-regression option here: SPEC frames aggression's cost as
+something *high* aggression pays, so a neutral-at-max default (mirroring `visionRange`'s `1.0`)
+would have inverted the intended tradeoff direction, and a neutral-at-zero default would have
+meant no predator ever attacks by default, breaking predation entirely.
+
+This is also **predation's first real per-attempt cost**: before this milestone, a failed attack
+(missed detection or missed catch) had no consequence at all beyond the missed opportunity — only
+a *successful* catch had any energy cost (`toxicityDamage`, on the defender's side). Now every
+lunge (`attemptAttack`, once detection succeeds) costs `attackAttemptEnergyCost` regardless of
+outcome (SPEC.md §5.3: "energy spent"), and a failed catch specifically also costs
+`failedAttackInjuryCost` (SPEC.md §5.3: "injury risk") — mirroring how `toxicityDamage` already
+hits a *successful* attacker in `resolveKill`.
+
+**Adding the gate broke four existing tests**, all for the same reason: each spawned a predator
+with otherwise-default genes and a single- or few-tick scenario that assumed an attack always
+happens given favorable detection/catch odds — with `aggression` defaulting to `0.7`, there was now
+a real chance per tick the attempt never launches at all. Fixed by setting `AGGRESSION_INDEX = 1f`
+on the shared `apexPredatorGenome()`/inline predator-genome helpers those tests already used,
+since none of them were testing aggression itself — see `docs/DECISIONS.md` for the full reasoning.
 
 See `SPEC.md` §5.3 for the full long-term gene list this will keep drawing from.

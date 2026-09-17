@@ -125,6 +125,9 @@ class FishSystemBrainTest {
         predatorGenes[GeneRegistry.MOUTH_SIZE_INDEX] = 1.5f;
         predatorGenes[GeneRegistry.JAW_STRENGTH_INDEX] = 1f;
         predatorGenes[GeneRegistry.BODY_LENGTH_INDEX] = 2f;
+        // aggression defaults to 0.7 (Milestone 15), not 1 — this test isolates the brain's own
+        // attackGateThreshold and wants a guaranteed attempt whenever that gate allows it.
+        predatorGenes[GeneRegistry.AGGRESSION_INDEX] = 1f;
 
         float[] preyGenes = GeneRegistry.STANDARD.defaults();
         preyGenes[GeneRegistry.BODY_LENGTH_INDEX] = 0.4f;

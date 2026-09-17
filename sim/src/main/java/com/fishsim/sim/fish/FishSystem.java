@@ -277,6 +277,14 @@ public final class FishSystem {
                     continue; // capable of hunting, but the brain chose not to this tick
                 }
             }
+            // Aggression (SPEC.md §5.3 Behavior, Milestone 15): an innate, genetic willingness to
+            // commit to an attack this tick, on top of (not instead of) the brain's own decision
+            // above in NEURAL/HYBRID mode — see GeneRegistry for why a mid-range default was safe
+            // here, unlike this session's more recent zero-default Behavior genes.
+            float aggression = fish.genome(i).get(GeneRegistry.AGGRESSION_INDEX);
+            if (rng.nextDouble() >= aggression) {
+                continue; // capable and willing to hunt in principle, but not aggressive enough this tick
+            }
             attemptAttack(i, diet, fish, algae, algaeConfig, environment, config, rng);
         }
     }
@@ -311,9 +319,17 @@ public final class FishSystem {
         }
 
         if (bestPrey < 0 || rng.nextDouble() >= bestDetection) {
-            return; // nothing in range, or noticed nothing this tick
+            return; // nothing in range, or noticed nothing this tick — no lunge committed, no cost
         }
+        // Aggression's "energy spent" (SPEC.md §5.3, Milestone 15): charged the moment the
+        // predator actually commits to a lunge at bestPrey, win or lose — not for merely scanning
+        // and finding nothing worth attacking above.
+        fish.setEnergy(predator, fish.energy(predator) - config.attackAttemptEnergyCost);
         if (rng.nextDouble() >= catchChance(predator, bestPrey, fish, config)) {
+            // Aggression's "injury risk" (SPEC.md §5.3, Milestone 15): an extra cost specifically
+            // for a failed strike, mirroring how toxicityDamage already hits a successful attacker
+            // in resolveKill below.
+            fish.setEnergy(predator, fish.energy(predator) - config.failedAttackInjuryCost);
             return; // prey escaped
         }
         resolveKill(predator, bestPrey, diet, fish, algae, algaeConfig, config);

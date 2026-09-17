@@ -302,6 +302,29 @@ public final class GeneRegistry {
             + "the threat was never actually going to catch it. An emergent cost from the existing "
             + "food economy, not a bolted-on tax, the same pattern schoolingCohesion/Alignment use."));
 
+    // --- Milestone 15 (SPEC.md §5.3 Behavior: "Aggression"). ---
+
+    public static final int AGGRESSION_INDEX = STANDARD.register(new GeneDef(
+        "aggression", "Aggression", "behavior",
+        0f, 1f, 0.7f, 0.1f,
+        "Per-tick probability (SPEC.md §5.3: \"likelihood to attack/chase\") that a hunting-capable "
+            + "fish (diet >= minCarnivoryToHunt) actually commits to an attack attempt this tick, "
+            + "checked in FishSystem.predate() before attemptAttack() — in NEURAL/HYBRID mode, this "
+            + "is an additional filter on top of the brain's own attackGateThreshold decision, not a "
+            + "replacement for it. Defaults to 0.7 rather than 0 or 1: unlike this session's more "
+            + "recent Behavior genes (schoolingCohesion/Alignment, fleeDistance), there's no existing "
+            + "test whose timing/threshold depends on predation being either always-on or always-off, "
+            + "so a genuine mid-range 'typical' default was safe here — the same kind of default "
+            + "dietPosition/matePreferenceHue/jawStrength have used since Milestone 4-7. Cost (SPEC.md "
+            + "§5.3: \"energy spent, injury risk\"): attemptAttack() now charges "
+            + "attackAttemptEnergyCost the moment a predator actually lunges at a detected target "
+            + "(win or lose — SPEC's \"energy spent\"), plus failedAttackInjuryCost specifically when "
+            + "the prey escapes the catchChance roll (SPEC's \"injury risk\" — a fought-back-against "
+            + "or wasted-effort penalty, mirroring how toxicityDamage already hits a successful "
+            + "attacker in resolveKill). A more aggressive fish pays both costs more often in "
+            + "exchange for more feeding opportunities taken, rather than paying nothing extra for "
+            + "attacking every single opportunity for free."));
+
     public GeneRegistry() {
     }
 }

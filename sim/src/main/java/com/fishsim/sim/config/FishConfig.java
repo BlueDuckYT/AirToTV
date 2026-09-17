@@ -129,6 +129,12 @@ public final class FishConfig {
     /** Energy value of one unit of prey body mass, on top of the prey's own stored energy, when eaten. */
     public double meatEnergyPerMass = 3.0;
 
+    /** Energy cost charged to the attacker whenever it actually lunges at a detected target (SPEC.md §5.3 aggression: "energy spent") — win or lose. */
+    public double attackAttemptEnergyCost = 0.05;
+
+    /** Additional energy cost to the attacker specifically when the prey escapes the catchChance roll (SPEC.md §5.3 aggression: "injury risk"). */
+    public double failedAttackInjuryCost = 0.3;
+
     /**
      * Fraction of a dead fish's (stored energy + meatEnergyPerMass*mass), minus whatever a
      * successful predator already ate, that returns to its current algae cell as detritus
@@ -244,6 +250,8 @@ public final class FishConfig {
         requireNonNegative("fish.armorMassPenaltyCoefficient", armorMassPenaltyCoefficient);
         requireNonNegative("fish.toxicityDamageCoefficient", toxicityDamageCoefficient);
         requireNonNegative("fish.meatEnergyPerMass", meatEnergyPerMass);
+        requireNonNegative("fish.attackAttemptEnergyCost", attackAttemptEnergyCost);
+        requireNonNegative("fish.failedAttackInjuryCost", failedAttackInjuryCost);
         requireRange01("fish.corpseReturnFraction", corpseReturnFraction);
         requireNonNegative("fish.cannibalismGeneticDistanceThreshold", cannibalismGeneticDistanceThreshold);
         requireRange01("fish.cannibalismEnergyMultiplier", cannibalismEnergyMultiplier);

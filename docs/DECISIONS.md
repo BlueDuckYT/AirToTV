@@ -866,3 +866,50 @@ one, pushing the margin from under 2% to comfortably large enough to absorb seve
 registry-growing milestones before needing another look — a `genomeWithTwo` test helper added
 specifically so future tests needing a "definitely different species" fixture don't reach for the
 same fragile single-gene pattern again.
+
+## Milestone 15
+
+**`aggression` defaults to `0.7`, a genuine mid-range value, breaking from this session's more
+recent pattern of picking a default that guarantees zero behavior change.** `schoolingCohesion`/
+`Alignment` (Milestone 11), `visionRange` (Milestone 13), and `fleeDistance` (Milestone 14) all
+specifically chose a default that reproduced pre-existing behavior exactly, because each had a
+natural "neutral" point to anchor to (no pull, `1.0x` a fixed radius, never fleeing). Aggression
+doesn't have one: SPEC.md §5.3 frames its cost ("energy spent, injury risk") as something *high*
+aggression pays, so defaulting to `1.0` (matching the old always-attack behavior, mirroring
+`visionRange`'s `1.0`) would have meant the gene's cost applies in the wrong direction relative to
+its own default — every fish would already be paying the maximum cost for free before ever
+"evolving" anything. Defaulting to `0` would have been zero-regression in the RNG-draw sense but
+would have broken predation outright (no predator ever attacks by default). `0.7` accepts a real,
+measured behavior change instead — the same kind of default `dietPosition`/`matePreferenceHue`/
+`jawStrength` used from Milestone 4 onward, before this session's later milestones' zero-default
+pattern became the norm for newly-added genes with an available neutral point.
+
+**The aggression roll is an unconditional new RNG draw on the default path, for every diet-eligible
+fish, every tick — deliberately, not overlooked.** Every other gene added this session was designed
+to consume zero new RNG draws when left at its default value, specifically to avoid reshuffling
+the deterministic sequence for populations that haven't evolved the new trait. Aggression can't do
+that and still mean what SPEC says it means: "likelihood to attack" is inherently probabilistic, so
+representing it at all requires an RNG draw regardless of the gene's value. This was accepted as
+the honest cost of implementing the gene faithfully, verified (not assumed) by running the full
+`sim:test` suite and fixing what broke, the same "measure, don't assume" discipline the RNG-swap
+(Milestone 10) and predation-cap fix (Milestone 10) both used.
+
+**Four existing tests broke from the new default, all for the identical reason, and all fixed the
+identical way.** `FishSystemPredationTest`'s three failures and `FishSystemBrainTest`'s one all
+spawned a predator with an otherwise-tuned-for-certainty genome (guaranteed detection, guaranteed
+catch) and a short, deterministic scenario that implicitly assumed the attack attempt itself was
+also guaranteed — true before this milestone, no longer true at `aggression`'s new `0.7` default.
+None of the four were testing aggression itself (catch mechanics, the hunt-candidate cap, toxicity
+damage, and the NEURAL brain's own `attackGateThreshold` respectively), so the fix was to pin
+`AGGRESSION_INDEX = 1f` on each test's predator genome — most of them already funneled through one
+shared `apexPredatorGenome()` helper in `FishSystemPredationTest`, so three of the four failures
+were fixed with a single one-line addition to that helper.
+
+**The two new costs (`attackAttemptEnergyCost`, `failedAttackInjuryCost`) are charged inside
+`attemptAttack` itself, not gated by the `aggression` gene's value.** Aggression's own tradeoff
+comes from *how often* a fish attempts an attack (the gate in `predate()`), not from a
+gene-scaled cost per attempt — every predator, regardless of its own aggression value, pays the
+same cost for the same lunge, the same way every predator already pays the same `toxicityDamage`
+for eating the same toxic prey regardless of its own genome. A more aggressive fish simply reaches
+this cost more often, which is enough on its own to create the SPEC-described tradeoff without
+needing a second layer of gene-scaling on the cost itself.

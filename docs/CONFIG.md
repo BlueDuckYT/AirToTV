@@ -78,6 +78,8 @@ uniform across all fish.
 | `fish.armorMassPenaltyCoefficient` | double | `0.5` | Extra *effective* mass (movement-cost formula only, not actual body mass) added per unit of `armor`. |
 | `fish.toxicityDamageCoefficient` | double | `8.0` | Energy damage to the attacker per unit of the eaten prey's `toxicity`, on a successful catch. |
 | `fish.meatEnergyPerMass` | double | `3.0` | Energy value of one unit of prey body mass, on top of the prey's own stored energy, when eaten. |
+| `fish.attackAttemptEnergyCost` | double | `0.05` | Energy cost charged the moment a predator commits to a lunge at a detected target (`aggression` gene, SPEC.md §5.3, Milestone 15) — win or lose. |
+| `fish.failedAttackInjuryCost` | double | `0.3` | Additional energy cost when the prey escapes the catch roll (SPEC.md §5.3, Milestone 15: "injury risk"), on top of `attackAttemptEnergyCost`. |
 | `fish.corpseReturnFraction` | double | `0.5` | Fraction of a dead fish's (stored energy + `meatEnergyPerMass * mass`), minus whatever a successful predator already ate, that returns to its current algae cell as detritus (SPEC.md §4.2/§4.8) instead of vanishing. Applies to every death. |
 | `fish.cannibalismGeneticDistanceThreshold` | double | `0.08` | Genetic distance (SPEC.md §5.2) below which an attack counts as cannibalism — still a genetic-distance proxy, not the `speciesId` a fish carries as of Milestone 7 (see `docs/GENES.md`'s "Known simplifications"). |
 | `fish.cannibalismEnergyMultiplier` | double | `0.5` | Multiplier applied to energy gained from a cannibalistic catch (SPEC.md §4.8: "can be allowed but penalized"). |
