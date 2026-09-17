@@ -439,6 +439,20 @@ public final class FishSystem {
                     ay += config.seekFoodWeight * (dy / dist);
                 }
             }
+
+            // Schooling cohesion + alignment (SPEC.md §4.6 Stage 1, Milestone 11): the
+            // schoolingCohesion/schoolingAlignment genes. Gated behind a non-zero gene value so a
+            // population that hasn't evolved schooling pays no extra spatial query cost at all —
+            // both default to 0 (see GeneRegistry).
+            float cohesionGene = fish.genome(i).get(GeneRegistry.SCHOOLING_COHESION_INDEX);
+            float alignmentGene = fish.genome(i).get(GeneRegistry.SCHOOLING_ALIGNMENT_INDEX);
+            if (cohesionGene > 0 || alignmentGene > 0) {
+                double[] schooling = schoolingVectors(i, fish, config.schoolingRadius);
+                ax += schooling[0] * config.schoolingCohesionWeight * cohesionGene;
+                ay += schooling[1] * config.schoolingCohesionWeight * cohesionGene;
+                ax += schooling[2] * config.schoolingAlignmentWeight * alignmentGene;
+                ay += schooling[3] * config.schoolingAlignmentWeight * alignmentGene;
+            }
         }
 
         // Separation: a soft push away from nearby fish (SPEC.md §4.3: fish-fish collisions are
@@ -478,13 +492,15 @@ public final class FishSystem {
                 ay += Math.sin(newHeading) * thrust01 * config.maxAcceleration;
             } else {
                 // HYBRID: the brain modulates the steering-derived vector rather than replacing
-                // it — a schooling-cohesion force (no Stage-1 equivalent exists; see
-                // docs/DECISIONS.md) scaled by "schooling urge", then a rotation nudge and a
-                // magnitude scale from turn/thrust.
+                // it — an *additional* schooling-cohesion pull (on top of any the
+                // schoolingCohesion gene already added above, if evolved) scaled by "schooling
+                // urge", then a rotation nudge and a magnitude scale from turn/thrust. The brain
+                // only has one schooling output (not separate cohesion/alignment ones like the
+                // Stage-1 genes), so this stays cohesion-only.
                 double schoolingUrge01 = (outputs[4] + 1) * 0.5;
-                double[] cohesion = schoolingCohesion(i, fish, brainConfig);
-                ax += cohesion[0] * brainConfig.schoolingCohesionWeight * schoolingUrge01;
-                ay += cohesion[1] * brainConfig.schoolingCohesionWeight * schoolingUrge01;
+                double[] schooling = schoolingVectors(i, fish, brainConfig.senseRadius);
+                ax += schooling[0] * brainConfig.schoolingCohesionWeight * schoolingUrge01;
+                ay += schooling[1] * brainConfig.schoolingCohesionWeight * schoolingUrge01;
 
                 double cosT = Math.cos(turn);
                 double sinT = Math.sin(turn);
@@ -743,48 +759,63 @@ public final class FishSystem {
     }
 
     /**
-     * Unit vector toward the centroid of nearby same-species neighbors (SPEC.md §4.6's "school
-     * (cohesion...)"), scaled by the brain's "schooling urge" output at the HYBRID call site.
-     * Neural-mode-only: Stage-1 steering has no cohesion force of its own to modulate (see
-     * docs/DECISIONS.md) — this is a small, self-contained addition that exists specifically so
-     * this NN output does something learnable.
+     * Two unit vectors from nearby same-species neighbors within {@code radius} (SPEC.md §4.6's
+     * "school (cohesion/alignment...)"): {@code [0,1]} toward the neighbor centroid, {@code [2,3]}
+     * toward the neighbors' average heading. Shared by Stage-1 steering's schoolingCohesion/
+     * schoolingAlignment genes (Milestone 11) and HYBRID mode's brain-driven "schooling urge"
+     * output (cohesion component only — the brain has one schooling output, not two, so it stays
+     * cohesion-only; see docs/DECISIONS.md).
      */
-    private double[] schoolingCohesion(int i, FishPopulation fish, BrainConfig brainConfig) {
+    private double[] schoolingVectors(int i, FishPopulation fish, double radius) {
         int selfSpecies = fish.speciesId(i);
         if (selfSpecies == FishPopulation.NO_SPECIES) {
-            return NO_COHESION;
+            return NO_SCHOOLING;
         }
         double px = fish.x(i);
         double py = fish.y(i);
         neighborBuffer.clear();
-        spatialHash.queryRadius(px, py, brainConfig.senseRadius, fish.xs(), fish.ys(), neighborBuffer);
+        spatialHash.queryRadius(px, py, radius, fish.xs(), fish.ys(), neighborBuffer);
 
         double sumX = 0;
         double sumY = 0;
+        double sumVx = 0;
+        double sumVy = 0;
         int count = 0;
         for (int n = 0; n < neighborBuffer.size(); n++) {
             int c = neighborBuffer.get(n);
             // See evaluateBrain's identical guard for why: a ghost slot from this same pass's
-            // mid-loop swap-removes. speciesId/x/y are never nulled, so this wouldn't crash like
-            // evaluateBrain's genome(c) would — but it could still silently pull a stale/wrong
-            // fish's position into the cohesion centroid, so the same guard applies here too.
+            // mid-loop swap-removes. speciesId/x/y/vx/vy are never nulled, so this wouldn't crash
+            // like evaluateBrain's genome(c) would — but it could still silently pull a stale/wrong
+            // fish's position/velocity into the average, so the same guard applies here too.
             if (c == i || c >= fish.count() || fish.speciesId(c) != selfSpecies) {
                 continue;
             }
             sumX += fish.x(c);
             sumY += fish.y(c);
+            sumVx += fish.vx(c);
+            sumVy += fish.vy(c);
             count++;
         }
         if (count == 0) {
-            return NO_COHESION;
+            return NO_SCHOOLING;
         }
-        double dx = (sumX / count) - px;
-        double dy = (sumY / count) - py;
-        double dist = Math.hypot(dx, dy);
-        return dist < 1e-9 ? NO_COHESION : new double[]{dx / dist, dy / dist};
+
+        double cdx = (sumX / count) - px;
+        double cdy = (sumY / count) - py;
+        double cdist = Math.hypot(cdx, cdy);
+        double cohesionX = cdist < 1e-9 ? 0 : cdx / cdist;
+        double cohesionY = cdist < 1e-9 ? 0 : cdy / cdist;
+
+        double avgVx = sumVx / count;
+        double avgVy = sumVy / count;
+        double aSpeed = Math.hypot(avgVx, avgVy);
+        double alignX = aSpeed < 1e-9 ? 0 : avgVx / aSpeed;
+        double alignY = aSpeed < 1e-9 ? 0 : avgVy / aSpeed;
+
+        return new double[]{cohesionX, cohesionY, alignX, alignY};
     }
 
-    private static final double[] NO_COHESION = {0, 0};
+    private static final double[] NO_SCHOOLING = {0, 0, 0, 0};
 
     /**
      * Scans the cells within {@code cellRadius} of ({@code centerCx}, {@code centerCy}) for the

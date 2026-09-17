@@ -52,6 +52,9 @@ uniform across all fish.
 | `fish.wanderJitter` | double | `0.15` | Std. dev. (radians) of the per-tick random walk applied to each fish's wander heading. Kept small relative to the drag relaxation time — see `docs/DECISIONS.md`. |
 | `fish.seekFoodWeight` | double | `50.0` | Steering weight for heading toward nearby food. |
 | `fish.separationWeight` | double | `100.0` | Steering weight for the fish-fish separation force. |
+| `fish.schoolingRadius` | double | `60.0` | How far (world units) a fish senses same-species neighbors for schooling (SPEC.md §4.6 Stage 1, Milestone 11) — separate from and typically larger than `separationRadius` (personal space) and `senseRadius` (food). |
+| `fish.schoolingCohesionWeight` | double | `40.0` | Steering weight for the `schoolingCohesion` gene's pull toward the neighbor centroid. `STEERING`/`HYBRID` only — gated behind a non-zero gene value, so a population that hasn't evolved schooling pays no extra query cost. |
+| `fish.schoolingAlignmentWeight` | double | `30.0` | Steering weight for the `schoolingAlignment` gene's pull toward the neighbors' average heading. Same gating as above. |
 | `fish.temperaturePenaltyCoefficient` | double | `0.002` | Energy/tick per (degrees beyond `temperatureTolerance`)². See the `optimalTemperature`/`temperatureTolerance` genes, `docs/GENES.md`. |
 | `fish.temperatureToleranceCostCoefficient` | double | `0.0005` | Energy/tick per unit of `temperatureTolerance` — that gene's constant maintenance cost, charged even exactly at the optimum. |
 | `fish.minCarnivoryToHunt` | double | `0.1` | Fish with `dietPosition` below this never attempt to hunt (SPEC.md §4.8). |
@@ -147,7 +150,7 @@ for what each mode actually does and `configs/neural-brains.json` for a ready-to
 | `brain.maxTurnRadiansPerTick` | float | `0.3` | Radians the "turn" output can redirect a fish's heading in one tick, at full deflection. |
 | `brain.attackGateThreshold` | float | `0.0` | The "attack/eat" output must exceed this for a brain-enabled, hunting-capable fish to attempt a hunt this tick. |
 | `brain.mateGateThreshold` | float | `0.0` | The "mate readiness" output must exceed this for a brain-enabled fish to attempt sexual mate-seeking this tick. |
-| `brain.schoolingCohesionWeight` | double | `40.0` | Steering weight for the schooling-cohesion force (pull toward nearby same-species neighbors), scaled by the "schooling urge" output. `NEURAL`/`HYBRID` only — Stage 1 steering has no cohesion force (see `docs/DECISIONS.md`). |
+| `brain.schoolingCohesionWeight` | double | `40.0` | Steering weight for the brain's *additional* schooling-cohesion pull (on top of any the `schoolingCohesion` gene already adds — see `fish.schoolingCohesionWeight` below), scaled by the "schooling urge" output. `NEURAL`/`HYBRID` only. |
 | `brain.oscillatorPeriodTicks` | long | `300` | Ticks per full cycle of the internal-oscillator input (SPEC.md §4.6: "an internal oscillator"). |
 
 ## `events` (SPEC.md §4.9, Milestone 10)

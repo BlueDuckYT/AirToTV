@@ -44,6 +44,8 @@ selection against them showed.
 | `sexualReproductionTendency` | reproduction | `[0, 1]` | `0.5` | Per-reproduction-event probability (SPEC.md §4.7) of attempting sexual reproduction (find a compatible, willing, preferred mate; blended crossover; then mutate) instead of asexual (clone self; then mutate). | Asexual always succeeds. Sexual can fail outright — no mate found in range this tick means the whole reproduction attempt is skipped, no fallback — so leaning sexual costs real missed reproduction opportunities whenever mates are scarce (SPEC.md §5.3: "asexual = fast, less variation"). |
 | `matePreferenceHue` | reproduction | `[0, 1]` | `0.55` | The `bodyHue` this fish's mate search is tuned to prefer (assortative mating, SPEC.md §4.7: "critical for sympatric speciation"). | Combined with `matePreferenceStrength`, narrows the pool of acceptable mates — see below. |
 | `matePreferenceStrength` | reproduction | `[0, 1]` | `0.3` | How strictly `matePreferenceHue` is enforced: interpolates the acceptable hue window between `fish.matingHueToleranceMax` (loose) and `fish.matingHueToleranceMin` (strict). | A pickier fish (higher strength) rejects more otherwise-willing, otherwise-compatible candidates, so it reproduces sexually less often — pickiness is a real cost, not a free filter. |
+| `schoolingCohesion` | behavior | `[0, 1]` | `0` | Pull toward the centroid of nearby same-species neighbors (SPEC.md §4.6 Stage 1: "school"). Defaults to 0 — schooling has to be worth evolving, not assumed, same pattern as `dietPosition`/`toxicity`/`armor`/`spines`. | "Competition for food within the school" (SPEC.md §5.3) — an emergent cost from the existing food economy (tighter clusters draw on the same local algae cells), not a bolted-on tax. |
+| `schoolingAlignment` | behavior | `[0, 1]` | `0` | Steer toward the average heading of nearby same-species neighbors (SPEC.md §4.6 Stage 1). | "Less individual flexibility" (SPEC.md §5.3) — matching the group's heading pulls a fish away from where its own wander/seek-food forces would otherwise take it. |
 
 ## Predation (SPEC.md §4.8, Milestone 6)
 
@@ -211,5 +213,16 @@ mode changes fish behavior, and `docs/DECISIONS.md` for the scoping calls behind
 "schooling urge" needed a small new cohesion force, why senses are approximated via the existing
 spatial hash rather than SPEC.md §4.5's distinct vision-cone/lateral-line/smell model, why brain
 mode isn't yet a live UI toggle).
+
+## What Milestone 11 added: the first real "Behavior" category genes
+
+`schoolingCohesion`/`schoolingAlignment` are the first genes in SPEC.md §5.3's "Behavior" table to
+actually exist — every other Stage-1 steering force (wander, seek-food, separation) is still a
+uniform `FishConfig` weight, not a per-fish gene, unchanged by this milestone. They fill a gap
+SPEC.md §4.6 named explicitly from the start ("school (cohesion/alignment/separation)") but that
+only ever had the separation third implemented, plus a brain-only cohesion stand-in from Milestone
+9. See `docs/ARCHITECTURE.md` for the shared `schoolingVectors` mechanism both now use, and
+`docs/DECISIONS.md` for why both default to `0` and the test-design bugs (a genetic-distance
+species-clustering confound, then an out-of-sensing-range confound) found while verifying them.
 
 See `SPEC.md` §5.3 for the full long-term gene list this will keep drawing from.

@@ -401,12 +401,13 @@ steering, neural, or hybrid") is read at three points in `FishSystem`:
   same wander/seek-food/separation forces, same RNG draw sequence, same every existing test still
   passing unmodified. `NEURAL` skips wander/seek-food entirely and drives movement purely from the
   brain's `turn`/`thrust` outputs (a heading offset from the current velocity heading, or the
-  wander-angle fallback if not yet moving). `HYBRID` keeps the full steering vector and lets the
-  brain modulate it: a schooling-cohesion force (pull toward the centroid of nearby same-species
-  neighbors, scaled by the "schooling urge" output — a small, self-contained addition; Stage 1
-  steering has no cohesion force of its own to modulate, see `docs/DECISIONS.md`), then a rotation
-  nudge and a magnitude scale from `turn`/`thrust`. Fish-fish separation runs in *every* mode — a
-  physical personal-space constraint (SPEC.md §4.3), not an optional steering choice.
+  wander-angle fallback if not yet moving). `HYBRID` keeps the full steering vector — including
+  Milestone 11's gene-driven schooling, below — and lets the brain modulate it further: an
+  *additional* schooling-cohesion pull scaled by the "schooling urge" output (the brain has one
+  schooling output, not separate cohesion/alignment ones like the genes, so this stays
+  cohesion-only), then a rotation nudge and a magnitude scale from `turn`/`thrust`. Fish-fish
+  separation runs in *every* mode — a physical personal-space constraint (SPEC.md §4.3), not an
+  optional steering choice.
 - **`predate`**: in `NEURAL`/`HYBRID`, a hunting-capable fish's "attack/eat" output must clear
   `brain.attackGateThreshold` before it even attempts a hunt this tick — an additional behavioral
   gate on top of the existing `dietPosition >= minCarnivoryToHunt` morphological gate, not a
@@ -543,3 +544,42 @@ per-fish loop would itself become measurable at population scale). `HeadlessRunn
 reports every phase's smoothed average; `core`'s HUD has a toggleable (F6) text overlay doing the
 same — a text readout, not a graphical bar chart, given this session's established UI-verification
 limitations (see `docs/DECISIONS.md`).
+
+## Schooling: cohesion and alignment genes (SPEC.md §4.6 Stage 1, Milestone 11)
+
+SPEC.md §4.6 Stage 1 names "school (cohesion/alignment/separation)" as one steering behavior, but
+only separation ever existed as gene-independent, always-on Stage 1 behavior — cohesion first
+appeared as a Milestone 9 brain-only feature (HYBRID mode's "schooling urge" output), with no
+Stage-1 equivalent for `STEERING` mode at all, and no alignment anywhere. Milestone 11 adds the
+first two genes in SPEC.md §5.3's "Behavior" category (`schoolingCohesion`, `schoolingAlignment` —
+wander/seek-food/separation are still uniform `FishConfig` weights, not per-fish genes, unchanged)
+to fill that gap.
+
+`FishSystem.schoolingVectors(int i, FishPopulation fish, double radius)` is the shared computation
+(refactored from Milestone 9's HYBRID-only `schoolingCohesion` method, generalized to also compute
+an alignment vector): one spatial-hash query at `radius`, returning two unit vectors — `[0,1]`
+toward the same-species neighbor centroid (cohesion), `[2,3]` toward the neighbors' average
+heading (alignment). Two call sites share it:
+
+- **Stage 1 steering** (`STEERING`/`HYBRID` modes, inside `stepOneFish`'s `!neural` block, right
+  after wander/seek-food): `schoolingCohesion`/`schoolingAlignment` gene values scale the two
+  vectors, added to the steering accumulator. Gated behind `cohesionGene > 0 || alignmentGene > 0`
+  — since both genes default to `0`, a population that hasn't evolved schooling never even runs
+  the query, so this costs nothing extra until something actually evolves it (the same
+  cost-scales-with-adoption principle Milestone 10's hunt-candidate cap uses, deliberately not the
+  always-run-then-multiply-by-zero alternative, to avoid widening the always-run per-tick query
+  set).
+- **HYBRID's brain modulation** (unchanged in effect, just now calling the generalized method):
+  the brain's single "schooling urge" output still only drives an *additional* cohesion pull (no
+  alignment component — the brain has one schooling output, not two) at `brainConfig.senseRadius`,
+  layered on top of whatever the genes already contributed in the same tick.
+
+Both new genes default to `0` (no pull) — deliberately, and not just as "a reasonable starting
+value": `GeneticDistance` sums over every registered gene, and past milestones (7 most notably)
+found that adding a gene with a *non-zero, differs-per-scenario* default can silently shift
+existing mate-compatibility/species-clustering test thresholds enough to break them (registry size
+directly affects distance). Two genes that default to the *same* value (`0`) for every genome that
+doesn't explicitly override them contribute exactly zero to pairwise distance between such
+genomes — confirmed empirically, not just reasoned: the full pre-existing `sim:test` suite passed
+unmodified after registering both genes, no re-tuning needed (contrast with Milestone 7's
+entry, where that same category of change *did* require re-tuning).

@@ -179,6 +179,17 @@ public final class FishConfig {
     public double seekFoodWeight = 50.0;
     public double separationWeight = 100.0;
 
+    // --- Schooling (SPEC.md §4.6 Stage 1, Milestone 11) — steering weights for the
+    // schoolingCohesion/schoolingAlignment genes; STEERING and HYBRID modes only (NEURAL mode
+    // replaces Stage 1 steering entirely, same as wander/seek-food). Gated behind non-zero genes
+    // in FishSystem, so a population that hasn't evolved schooling pays no extra query cost. ---
+
+    /** How far (world units) a fish senses same-species neighbors for schooling — separate from and typically larger than separationRadius (personal space) and senseRadius (food). */
+    public double schoolingRadius = 60.0;
+
+    public double schoolingCohesionWeight = 40.0;
+    public double schoolingAlignmentWeight = 30.0;
+
     public void validate() {
         requireNonNegative("fish.initialCount", initialCount);
         requirePositive("fish.maxPopulation", maxPopulation);
@@ -227,6 +238,9 @@ public final class FishConfig {
         requireNonNegative("fish.wanderJitter", wanderJitter);
         requireNonNegative("fish.seekFoodWeight", seekFoodWeight);
         requireNonNegative("fish.separationWeight", separationWeight);
+        requirePositive("fish.schoolingRadius", schoolingRadius);
+        requireNonNegative("fish.schoolingCohesionWeight", schoolingCohesionWeight);
+        requireNonNegative("fish.schoolingAlignmentWeight", schoolingAlignmentWeight);
     }
 
     private static void requirePositive(String name, double value) {

@@ -216,6 +216,31 @@ public final class GeneRegistry {
             + "in turn evolve away from whatever hue predators currently expect (user-requested, "
             + "see SPEC.md's Milestone 6 ideas note)."));
 
+    // --- Milestone 11 (SPEC.md §5.3 "Behavior" — the first genes in that category; wander/seek-
+    // food/separation are still uniform FishConfig weights, not per-fish genes, unchanged). ---
+
+    public static final int SCHOOLING_COHESION_INDEX = STANDARD.register(new GeneDef(
+        "schoolingCohesion", "Schooling Cohesion", "behavior",
+        0f, 1f, 0f, 0.1f,
+        "Pull toward the centroid of nearby same-species neighbors (SPEC.md §4.6 Stage 1: "
+            + "\"school (cohesion/alignment/separation)\" — separation has existed since Milestone "
+            + "2; this and schoolingAlignment are the first genes for the other two). Defaults to "
+            + "0 (no pull) like several other not-yet-evolved-into genes (dietPosition, toxicity, "
+            + "armor, spines) — schooling has to be worth evolving, not assumed. Cost: SPEC.md "
+            + "§5.3's \"competition for food within the school\" isn't a bolted-on tax — clustering "
+            + "tighter around neighbors means more fish drawing on the same local algae cells, an "
+            + "emergent cost from the existing food economy, the same way WorldSelectionTest "
+            + "measures tradeoffs rather than asserting them (see docs/DECISIONS.md)."));
+
+    public static final int SCHOOLING_ALIGNMENT_INDEX = STANDARD.register(new GeneDef(
+        "schoolingAlignment", "Schooling Alignment", "behavior",
+        0f, 1f, 0f, 0.1f,
+        "Steer toward the average heading of nearby same-species neighbors (SPEC.md §4.6 Stage "
+            + "1). Also defaults to 0. Cost: SPEC.md §5.3's \"less individual flexibility\" — "
+            + "matching the group's heading pulls a fish away from where its own wander/seek-food "
+            + "forces would otherwise take it, an emergent opportunity cost rather than a direct "
+            + "energy tax."));
+
     public GeneRegistry() {
     }
 }

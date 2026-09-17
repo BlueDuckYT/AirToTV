@@ -684,3 +684,67 @@ only `attemptAttack`'s own post-query loop — predation-specific, not touching 
 whether `SpatialHash`'s own bucket-scan cost is still significant now that predation's downstream
 cost is fixed) stays open** — the profiler is now in place to point at it precisely whenever it's
 tackled, rather than needing to be re-built from scratch.
+
+## Milestone 11
+
+**Milestone 11 is SPEC.md's own "open-ended expansion" — chosen focus: fill the "school
+(cohesion/alignment/separation)" gap SPEC.md §4.6 Stage 1 named from the start.** SPEC.md §5.3
+lists dozens of possible genes/senses/mechanics with no prescribed order ("Claude Code should add,
+merge, or remove genes when it improves the simulation"). Rather than a scattershot pass across
+many of them, this milestone picked one coherent, already-precisely-scoped gap: separation has
+existed since Milestone 2, but cohesion/alignment — named in the *same* SPEC.md sentence — never
+did outside a Milestone 9 brain-only stand-in. Closing that specific, long-flagged gap felt like a
+better use of one focused pass than a thin scattering across several unrelated §5.3 ideas at once,
+consistent with every other milestone's "do one thing well, verify it" pattern.
+
+**Both new genes default to `0`, specifically to avoid repeating Milestone 7's registry-growth
+regression.** Milestone 7 found that adding a gene with a non-zero, scenario-dependent default
+(`sexualReproductionTendency`) shifted `GeneticDistance` enough to break existing mate-
+compatibility test thresholds tuned before the registry grew — three separate re-tunings were
+needed. A gene that defaults to the *same* value for every genome that doesn't explicitly override
+it contributes exactly `0` to pairwise distance between such genomes, so growing the registry by
+two more dimensions couldn't silently move any existing threshold-based assertion. Verified, not
+assumed: the full pre-existing `sim:test` suite passed unmodified the first time after registering
+both genes — no re-tuning needed, a genuinely different outcome from Milestone 7's, attributable
+specifically to this default choice.
+
+**Schooling force computation is gated behind a non-zero gene value, not computed unconditionally
+and multiplied by zero.** The simpler-looking alternative — always run the wider-radius spatial
+query and let a `0` gene value zero out its contribution — would mean *every* fish pays the query
+cost every tick regardless of whether schooling ever evolves, permanently widening the per-tick
+query set for a feature most populations won't use for a long time, if ever. Given Milestone 10's
+`predate()` performance pass had *just* demonstrated how expensive an unconditional wide-radius
+query can become at population scale, gating behind `cohesionGene > 0 || alignmentGene > 0` was
+the obvious, low-risk choice: cost scales with *adoption* of the behavior, not blanket-applied.
+
+**The shared `schoolingVectors` helper (refactored from Milestone 9's HYBRID-only
+`schoolingCohesion`) computes both cohesion and alignment in one query, even though the brain's
+HYBRID call site only uses the cohesion half.** The alternative — two separate single-purpose
+methods — would mean either two spatial queries per HYBRID fish (one wasted, since the alignment
+half would go uncomputed-but-paid-for anyway if structured as "always compute both") or genuinely
+duplicated query/loop code between the gene-driven and brain-driven paths. One method, one query,
+each caller reading only the two doubles it needs, was strictly better on both counts.
+
+**Both verification tests failed on the first run, for two different, genuinely useful reasons —
+not the mechanism itself being wrong.** `highCohesionGenePullsAFishTowardASameSpeciesGroup`'s
+first version placed a lone fish with `schoolingCohesion=1` 300 units from a default-gened group
+and used `SpeciesTracker.maybeRecluster` to assign species before stepping. Both attempts reported
+zero movement ("with=300.0 without=300.0"). First cause: the lone fish's cohesion gene differing
+from the group's default by the gene's *full range* (0 to 1, one gene out of 20) was, by itself,
+enough genetic distance to clear the default species-clustering threshold (`0.15`) and put the
+lone fish in a *different* species than the group it should have been pulled toward —
+`schoolingVectors`'s same-species filter then correctly excluded every candidate, returning no
+force at all. This is the same "registry-size-affects-distance-thresholds" phenomenon Milestone
+7 hit, showing up here as a *test-harness* bug (using automatic species clustering when the test
+only needed everyone in one species) rather than a `sim`-behavior bug — fixed by calling
+`FishPopulation.setSpeciesId` directly instead of running the clustering algorithm at all, since
+species identity wasn't what this test was exercising. Second cause, found immediately after
+fixing the first: `fishConfig.schoolingRadius` (200) was smaller than the deliberately-large
+300-unit starting gap between the lone fish and the group, so even with matching species ids the
+neighbor query returned nothing — the lone fish genuinely couldn't sense the group from where it
+started. Fixed by widening the radius past the starting distance. Same broader lesson as
+Milestone 10's `wanderAngle` bug: a test that only checks the *final* assertion without reasoning
+through every precondition a new mechanic depends on (species membership, sensing range) will
+report "nothing happened" in a way that looks like a mechanism failure but is actually a scenario
+that never gave the mechanism a chance to fire — worth checking "did the gate even open" before
+concluding "the force is wrong."
