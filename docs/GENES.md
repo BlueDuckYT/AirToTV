@@ -52,6 +52,7 @@ selection against them showed.
 | `aggression` | behavior | `[0, 1]` | `0.7` | Per-tick probability that a hunting-capable fish actually commits to an attack attempt (SPEC.md §5.3: "likelihood to attack/chase"), checked in `FishSystem.predate()` before `attemptAttack()` — an additional filter on top of the brain's own gate in NEURAL/HYBRID mode, not a replacement for it. | "Energy spent, injury risk" (SPEC.md §5.3) — `attackAttemptEnergyCost` is charged the moment a predator commits to a lunge (win or lose), plus `failedAttackInjuryCost` specifically when the prey escapes. A more aggressive fish pays both more often. |
 | `fatStorageCapacity` | physiology | `[0.5, 2]` | `1.0` | Multiplier on `fish.baseFatStorageCapacity`; a fish's energy is clamped to this cap every tick and on a successful kill (SPEC.md §5.3: "survives famine"). Defaults to `1.0` — the cap (`baseFatStorageCapacity`, set far above anything a default population accumulates) is a no-op at the default, the same shape `visionRange` uses. | Only the portion ABOVE the neutral default of `1.0` is taxed (`fatStorageCostCoefficient × max(0, fatStorageCapacity - 1.0)`, SPEC.md §5.3: "heavier, slower") — a bigger-than-baseline reserve costs upkeep even when it isn't full. |
 | `preySizePreference` | diet | `[0, 1]` | `0.5` | Preferred prey mass as a fraction of this predator's own `maxPreyMass` ceiling (SPEC.md §5.3: "target small vs large prey") — feeds `detectionChance` the same way `preyColorPreference` already does, but on relative size instead of hue. Defaults to `0.5` (no particular bias), the same kind of genuine mid-range default `preyColorPreference`/`matePreferenceHue` use. | "Specialization" (SPEC.md §5.3) — mirrors `preyColorPreference`'s cost exactly: tuning toward one size means missing prey of other sizes, not a free upgrade to notice everything equally well. |
+| `preferredDepth` | behavior | `[0, 1]` | `0.5` | Where this fish tends to stay, as a fraction of `worldHeight` (SPEC.md §4.9: `y=0` shallow, `y=worldHeight` deep). Steers toward it with a constant-magnitude pull (`preferredDepthWeight`, STEERING/HYBRID), alongside wander/seek-food/schooling. Defaults to `0.5` (mid-water), a genuine value like `preySizePreference`. | "Environment-dependent" (SPEC.md §5.3) — not a direct tax: a fixed depth preference is only as good as that depth's local temperature/food relative to this fish's own genes, an emergent opportunity cost from the existing environment gradient. |
 
 ## Predation (SPEC.md §4.8, Milestone 6)
 
@@ -374,5 +375,23 @@ Unlike this session's zero-regression Behavior/Senses genes, this one changes an
 failures, no existing test needed fixing this time, unlike aggression's four). Defaults to `0.5`
 (no particular size bias), the same genuine mid-range default `preyColorPreference`/
 `matePreferenceHue` already established back in Milestone 4-7, not a neutral-by-construction one.
+
+## What Milestone 18 added: preferred depth
+
+`preferredDepth` closes SPEC.md §5.3 Behavior's "preferred depth" idea, using this codebase's
+existing `y`-as-depth convention (SPEC.md §4.9: `y=0` shallow/surface, `y=worldHeight` deep) rather
+than introducing a separate coordinate system. `FishSystem.stepOneFish` adds a constant-magnitude
+pull toward `preferredDepth * worldHeight` alongside wander/seek-food/schooling — unlike those
+forces, there's no "off" state to gate behind (every fish has *some* depth it's steering toward,
+the same way every fish already has some `optimalTemperature`), so this one always runs. Its
+default (`0.5`, mid-water) is a genuine value rather than a neutral one, the same kind of default
+`preySizePreference` (Milestone 17) just established for this session's more recent genes.
+
+The cost is deliberately not a direct tax, unlike most of this session's other additions: SPEC.md
+§5.3 frames it as "environment-dependent," so a fixed depth preference is only ever as good as
+whatever that depth's actual temperature/food happen to be relative to this fish's own
+`optimalTemperature`/`dietPosition` — an emergent opportunity cost that falls out of the existing
+temperature-by-depth gradient and algae distribution, the same pattern `schoolingCohesion`/
+`Alignment`'s cost already uses, rather than a bolted-on coefficient.
 
 See `SPEC.md` §5.3 for the full long-term gene list this will keep drawing from.

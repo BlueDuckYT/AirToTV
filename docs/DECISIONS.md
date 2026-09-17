@@ -966,3 +966,30 @@ tests implicitly depended on being always-true. `preySizePreference`'s change on
 several candidates* gets picked when more than one is in range and detectable; no existing test
 happened to depend on that specific tie-break, so none broke. This wasn't foreseeable in advance —
 confirmed by actually running the suite, not assumed from the shape of the change.
+
+## Milestone 18
+
+**`preferredDepth`'s steering pull always runs, unlike every other Stage-1 gene force this session
+added (`schoolingCohesion`/`Alignment`, `fleeDistance`).** Those all gate behind a non-zero gene
+value specifically because `0` is a coherent "hasn't evolved this yet" state for each — no pull, no
+fleeing. Depth doesn't have that option: every fish exists at *some* depth and a preference for
+`0.5` (mid-water) is just as much a real preference as `0` or `1`, the same way `optimalTemperature`
+has no "off" value either (every fish already has some temperature it prefers, defaulting to `15`,
+not gated behind anything). Gating this pull behind a second "depth preference strength" gene was
+considered and rejected as unnecessary complexity — SPEC.md §5.3 lists "preferred depth" as one
+gene, not two, and there was no fragile existing test at risk here the way `maturityAge`'s zero
+default was load-bearing, so a plain always-on pull with a genuine mid-range default (matching
+`preySizePreference`'s precedent) was the simpler, equally-safe choice — confirmed by the full test
+suite passing unmodified.
+
+**The cost is deliberately structural/emergent, not a coefficient, because SPEC.md §5.3 explicitly
+says so ("environment-dependent") in a way most other gene costs this session don't.** Every other
+recent addition either used a direct tax (`maturityAge`, `visionRange`, `fatStorageCapacity`) or an
+emergent opportunity cost tied to a *specific* existing mechanic (`fleeDistance` vs. food-seeking,
+`schoolingCohesion` vs. local food competition). `preferredDepth`'s cost isn't tied to one specific
+mechanic — it's tied to *whichever* of temperature/food/anything else varies by depth in the
+current world, which could be nothing at all in a uniform-biome world (see `EnvironmentConfig`'s
+single-biome default) or something significant in a biome-mapped one. Writing an explicit tax
+would have meant inventing a cost that doesn't track what "environment-dependent" actually means;
+leaving it to fall out of `Environment.temperatureAt`'s depth gradient and whatever biome variation
+exists keeps the gene honest about being contextual rather than universally costly.

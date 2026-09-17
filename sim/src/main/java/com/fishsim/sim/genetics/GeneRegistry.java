@@ -362,6 +362,25 @@ public final class GeneRegistry {
             + "preyColorPreference's own cost exactly — tuning detection toward one size means "
             + "missing prey of other sizes, not a free upgrade to notice everything equally well."));
 
+    // --- Milestone 18 (SPEC.md §5.3 Behavior: "Preferred depth"). ---
+
+    public static final int PREFERRED_DEPTH_INDEX = STANDARD.register(new GeneDef(
+        "preferredDepth", "Preferred Depth", "behavior",
+        0f, 1f, 0.5f, 0.1f,
+        "Where in the world this fish tends to stay, as a fraction [0,1] of worldHeight (SPEC.md "
+            + "§4.9: y=0 is the shallow/surface edge, y=worldHeight is the deep edge). "
+            + "FishSystem.stepOneFish steers toward this depth with a constant-magnitude pull "
+            + "(config.preferredDepthWeight, STEERING/HYBRID mode) alongside wander/seek-food, the "
+            + "same grouping schoolingCohesion/Alignment and fleeDistance/food-seeking use. Defaults "
+            + "to 0.5 (mid-water) — a genuine value, not a zero-regression one, the same kind of "
+            + "default preySizePreference/preyColorPreference/matePreferenceHue already use; verified "
+            + "against the full test suite. Cost (SPEC.md §5.3: \"environment-dependent\"): "
+            + "deliberately not a direct tax — a fixed preferred depth is only ever as good as "
+            + "whatever that depth's local temperature/food happen to be relative to this fish's own "
+            + "optimalTemperature/dietPosition, so the cost is an emergent opportunity cost from the "
+            + "existing environment gradient (Environment.temperatureAt, AlgaeGrid growth) rather "
+            + "than a bolted-on number, the same pattern schoolingCohesion/Alignment's cost uses."));
+
     public GeneRegistry() {
     }
 }

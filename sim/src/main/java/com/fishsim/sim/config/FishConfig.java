@@ -205,6 +205,11 @@ public final class FishConfig {
     /** Steering weight for fleeing directly away from a detected threat — stronger than wanderWeight/seekFoodWeight, representing urgent evasive action. */
     public double fleeWeight = 70.0;
 
+    // --- Preferred depth (SPEC.md §5.3 Behavior, Milestone 18) ---
+
+    /** Constant-magnitude steering weight pulling toward preferredDepth * worldHeight — deliberately weaker than seekFoodWeight, so hunger still wins out over a depth preference. */
+    public double preferredDepthWeight = 15.0;
+
     // --- Maturity age (SPEC.md §5.3 Reproduction, Milestone 12) ---
 
     /** The maturityAge gene's permanent metabolic tax = maturityAgeCostCoefficient / (maturityAge + maturityAgeCostFloor). */
@@ -251,6 +256,7 @@ public final class FishConfig {
         requireNonNegative("fish.contrastDetectionWeight", contrastDetectionWeight);
         requireNonNegative("fish.preferenceDetectionWeight", preferenceDetectionWeight);
         requireNonNegative("fish.preySizePreferenceDetectionWeight", preySizePreferenceDetectionWeight);
+        requireNonNegative("fish.preferredDepthWeight", preferredDepthWeight);
         requireNonNegative("fish.baseCatchChance", baseCatchChance);
         requireNonNegative("fish.jawStrengthCatchWeight", jawStrengthCatchWeight);
         requireNonNegative("fish.armorCatchWeight", armorCatchWeight);

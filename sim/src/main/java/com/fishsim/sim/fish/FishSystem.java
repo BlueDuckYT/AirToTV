@@ -505,6 +505,18 @@ public final class FishSystem {
                 ax += schooling[2] * config.schoolingAlignmentWeight * alignmentGene;
                 ay += schooling[3] * config.schoolingAlignmentWeight * alignmentGene;
             }
+
+            // Preferred depth (SPEC.md §5.3 Behavior, Milestone 18): a constant-magnitude pull
+            // toward this fish's own preferredDepth * worldHeight, alongside wander/seek-food/
+            // schooling. Unlike those, there's no "off" state to gate behind — every fish has some
+            // depth it's steering toward, the same way every fish already has some optimalTemperature
+            // — so this always runs; its default (0.5, mid-water) is a genuine value, not a neutral
+            // one (see GeneRegistry).
+            double preferredY = fish.genome(i).get(GeneRegistry.PREFERRED_DEPTH_INDEX) * worldHeight;
+            double depthDy = preferredY - py;
+            if (Math.abs(depthDy) > 1e-9) {
+                ay += config.preferredDepthWeight * Math.signum(depthDy);
+            }
         }
 
         // Separation: a soft push away from nearby fish (SPEC.md §4.3: fish-fish collisions are
