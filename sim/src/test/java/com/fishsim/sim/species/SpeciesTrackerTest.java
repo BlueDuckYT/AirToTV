@@ -24,6 +24,23 @@ class SpeciesTrackerTest {
         return new Genome(values);
     }
 
+    /**
+     * Diverges on two genes instead of one. GeneticDistance normalizes by {@code registry.size()}
+     * (see docs/DECISIONS.md), so a single maxed-out gene's contribution to normalized distance
+     * shrinks every time a new gene is added to the registry — this project adds one almost every
+     * milestone. A single-gene divergence sized to just barely clear today's threshold is exactly
+     * the kind of test that silently breaks the next time an unrelated gene is added (as
+     * {@code bodyLength}-only divergence here did when {@code fleeDistance} became gene #23,
+     * without changing anything about bodyLength or this test's own intent). Diverging on two
+     * widely-ranged genes keeps enough margin to absorb a reasonable amount of future growth.
+     */
+    private static Genome genomeWithTwo(int geneIndexA, float valueA, int geneIndexB, float valueB) {
+        float[] values = GeneRegistry.STANDARD.defaults();
+        values[geneIndexA] = valueA;
+        values[geneIndexB] = valueB;
+        return new Genome(values);
+    }
+
     private static FishPopulation twoClustersFifty(float valueA, float valueB) {
         FishPopulation fish = new FishPopulation(100);
         for (int i = 0; i < 50; i++) {
@@ -92,8 +109,12 @@ class SpeciesTrackerTest {
 
         // A new fish "born" from a parent of that species (birthSpeciesId set at spawn time),
         // but genetically far enough from the root species' representative to found a new one.
-        float max = GeneRegistry.STANDARD.get(GeneRegistry.BODY_LENGTH_INDEX).max;
-        int divergent = fish.spawn(0, 0, 10, genomeWith(GeneRegistry.BODY_LENGTH_INDEX, max),
+        // Diverges on two genes (see genomeWithTwo's doc) for margin that survives future registry
+        // growth, not just today's gene count.
+        float bodyLengthMax = GeneRegistry.STANDARD.get(GeneRegistry.BODY_LENGTH_INDEX).max;
+        float maturityAgeMax = GeneRegistry.STANDARD.get(GeneRegistry.MATURITY_AGE_INDEX).max;
+        int divergent = fish.spawn(0, 0, 10,
+            genomeWithTwo(GeneRegistry.BODY_LENGTH_INDEX, bodyLengthMax, GeneRegistry.MATURITY_AGE_INDEX, maturityAgeMax),
             fish.fishId(0), FishPopulation.NO_PARENT, fish.generation(0) + 1, rootSpeciesId);
 
         tracker.maybeRecluster(config.reclusterIntervalTicks, fish, config);

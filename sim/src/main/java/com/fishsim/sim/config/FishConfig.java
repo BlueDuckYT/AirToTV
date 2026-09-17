@@ -190,6 +190,12 @@ public final class FishConfig {
     public double schoolingCohesionWeight = 40.0;
     public double schoolingAlignmentWeight = 30.0;
 
+    // --- Flee (SPEC.md §5.3 Behavior, Milestone 14) — STEERING/HYBRID only, gated behind a
+    // non-zero fleeDistance gene, same pattern as schooling above. ---
+
+    /** Steering weight for fleeing directly away from a detected threat — stronger than wanderWeight/seekFoodWeight, representing urgent evasive action. */
+    public double fleeWeight = 70.0;
+
     // --- Maturity age (SPEC.md §5.3 Reproduction, Milestone 12) ---
 
     /** The maturityAge gene's permanent metabolic tax = maturityAgeCostCoefficient / (maturityAge + maturityAgeCostFloor). */
@@ -254,6 +260,7 @@ public final class FishConfig {
         requirePositive("fish.schoolingRadius", schoolingRadius);
         requireNonNegative("fish.schoolingCohesionWeight", schoolingCohesionWeight);
         requireNonNegative("fish.schoolingAlignmentWeight", schoolingAlignmentWeight);
+        requireNonNegative("fish.fleeWeight", fleeWeight);
         requireNonNegative("fish.maturityAgeCostCoefficient", maturityAgeCostCoefficient);
         requirePositive("fish.maturityAgeCostFloor", maturityAgeCostFloor);
         requireNonNegative("fish.visionRangeCostCoefficient", visionRangeCostCoefficient);

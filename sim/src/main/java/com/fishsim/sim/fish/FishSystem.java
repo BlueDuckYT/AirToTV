@@ -428,25 +428,39 @@ public final class FishSystem {
             ax += config.wanderWeight * Math.cos(wanderAngle);
             ay += config.wanderWeight * Math.sin(wanderAngle);
 
-            // Vision range (SPEC.md §5.3 Senses, Milestone 13): scales how far this fish can see
-            // food cells while foraging. Defaults to 1.0, which reproduces senseCellRadius exactly
-            // (see GeneRegistry) — only a fish that has evolved beyond the default sees farther (or
-            // less far) than every fish already did before this gene existed.
-            float visionRangeGene = fish.genome(i).get(GeneRegistry.VISION_RANGE_INDEX);
-            int visionCellRadius = Math.max(1, (int) Math.ceil(senseCellRadius * visionRangeGene));
-
-            int currentCx = algae.cellX(px);
-            int currentCy = algae.cellY(py);
-            if (algae.energyAt(currentCx, currentCy) < config.eatThreshold
-                && findBestFoodCell(algae, currentCx, currentCy, visionCellRadius, config.eatThreshold)) {
-                double targetX = (bestFoodCellX + 0.5) * algae.cellSize();
-                double targetY = (bestFoodCellY + 0.5) * algae.cellSize();
-                double dx = targetX - px;
-                double dy = targetY - py;
-                double dist = Math.hypot(dx, dy);
+            // Flee (SPEC.md §5.3 Behavior "Flee distance", Milestone 14): steer directly away from
+            // the nearest detected threat instead of seeking food this tick. Gated behind a
+            // non-zero gene, same pattern as schooling below — defaults to 0 (never flees), so a
+            // default-gened population's steering is unaffected.
+            float fleeDistanceGene = fish.genome(i).get(GeneRegistry.FLEE_DISTANCE_INDEX);
+            double[] threat = fleeDistanceGene > 0 ? nearestThreat(i, fish, config, fleeDistanceGene) : null;
+            if (threat != null) {
+                double dist = Math.hypot(threat[0], threat[1]);
                 if (dist > 1e-9) {
-                    ax += config.seekFoodWeight * (dx / dist);
-                    ay += config.seekFoodWeight * (dy / dist);
+                    ax -= config.fleeWeight * (threat[0] / dist);
+                    ay -= config.fleeWeight * (threat[1] / dist);
+                }
+            } else {
+                // Vision range (SPEC.md §5.3 Senses, Milestone 13): scales how far this fish can
+                // see food cells while foraging. Defaults to 1.0, which reproduces senseCellRadius
+                // exactly (see GeneRegistry) — only a fish that has evolved beyond the default sees
+                // farther (or less far) than every fish already did before this gene existed.
+                float visionRangeGene = fish.genome(i).get(GeneRegistry.VISION_RANGE_INDEX);
+                int visionCellRadius = Math.max(1, (int) Math.ceil(senseCellRadius * visionRangeGene));
+
+                int currentCx = algae.cellX(px);
+                int currentCy = algae.cellY(py);
+                if (algae.energyAt(currentCx, currentCy) < config.eatThreshold
+                    && findBestFoodCell(algae, currentCx, currentCy, visionCellRadius, config.eatThreshold)) {
+                    double targetX = (bestFoodCellX + 0.5) * algae.cellSize();
+                    double targetY = (bestFoodCellY + 0.5) * algae.cellSize();
+                    double dx = targetX - px;
+                    double dy = targetY - py;
+                    double dist = Math.hypot(dx, dy);
+                    if (dist > 1e-9) {
+                        ax += config.seekFoodWeight * (dx / dist);
+                        ay += config.seekFoodWeight * (dy / dist);
+                    }
                 }
             }
 
@@ -841,6 +855,49 @@ public final class FishSystem {
     }
 
     private static final double[] NO_SCHOOLING = {0, 0, 0, 0};
+
+    /**
+     * The nearest fish within {@code radius} whose mouth could eat this one (same predicate
+     * evaluateBrain's threat input already uses), as a {@code [dx, dy]} vector from this fish
+     * toward it — or {@code null} if none is in range. Backs the {@code fleeDistance} gene's
+     * STEERING/HYBRID mode flee steering (Milestone 14).
+     */
+    private double[] nearestThreat(int i, FishPopulation fish, FishConfig config, double radius) {
+        double px = fish.x(i);
+        double py = fish.y(i);
+        double selfMass = fish.mass(i);
+        neighborBuffer.clear();
+        spatialHash.queryRadius(px, py, radius, fish.xs(), fish.ys(), neighborBuffer);
+
+        double bestDist2 = Double.MAX_VALUE;
+        double bestDx = 0;
+        double bestDy = 0;
+        boolean found = false;
+        for (int n = 0; n < neighborBuffer.size(); n++) {
+            int c = neighborBuffer.get(n);
+            if (c == i || c >= fish.count()) { // see evaluateBrain's identical guard for why
+                continue;
+            }
+            Genome candidateGenome = fish.genome(c);
+            if (candidateGenome.get(GeneRegistry.DIET_POSITION_INDEX) < config.minCarnivoryToHunt) {
+                continue;
+            }
+            double theirMouthMass = candidateGenome.get(GeneRegistry.MOUTH_SIZE_INDEX) * fish.mass(c);
+            if (selfMass > theirMouthMass) {
+                continue;
+            }
+            double dx = fish.x(c) - px;
+            double dy = fish.y(c) - py;
+            double dist2 = dx * dx + dy * dy;
+            if (dist2 < bestDist2) {
+                bestDist2 = dist2;
+                bestDx = dx;
+                bestDy = dy;
+                found = true;
+            }
+        }
+        return found ? new double[]{bestDx, bestDy} : null;
+    }
 
     /**
      * Scans the cells within {@code cellRadius} of ({@code centerCx}, {@code centerCy}) for the

@@ -48,6 +48,7 @@ selection against them showed.
 | `schoolingAlignment` | behavior | `[0, 1]` | `0` | Steer toward the average heading of nearby same-species neighbors (SPEC.md §4.6 Stage 1). | "Less individual flexibility" (SPEC.md §5.3) — matching the group's heading pulls a fish away from where its own wander/seek-food forces would otherwise take it. |
 | `maturityAge` | reproduction | `[0, 3000]` | `0` | Minimum age (ticks) before this fish can reproduce at all (SPEC.md §5.3: "when reproduction starts"), checked before `reproductionEnergyThreshold`. Defaults to 0 (no minimum), matching the population's behavior before this gene existed. | A low value pays a small *permanent* metabolic tax for the fish's whole life (`maturityAgeCostCoefficient / (maturityAge + maturityAgeCostFloor)`) — see below for why the cost is modeled directly rather than left emergent. A high value risks dying of anything else before ever getting a single chance to reproduce. |
 | `visionRange` | senses | `[0.4, 2.5]` | `1.0` | Multiplier on how far this fish can see food cells while foraging in STEERING/HYBRID mode (scales `config.senseRadius`'s cell search, SPEC.md §5.3: "detect things farther away"). Defaults to `1.0` (neutral) — reproduces the exact fixed sense radius every fish already had before this gene existed. | Only the portion ABOVE the neutral default of `1.0` is taxed (`visionRangeCostCoefficient × max(0, visionRange - 1.0)`, SPEC.md §5.3: "energy cost") — staying at or below the default costs nothing extra; only reaching farther does. |
+| `fleeDistance` | behavior | `[0, 150]` | `0` | How far away this fish notices a threat (a fish whose `mouthSize × mass` could eat it) and steers directly away from it, in STEERING/HYBRID mode (SPEC.md §5.3). Defaults to `0` (never flees) — the first Behavior gene to give STEERING mode any predator-avoidance at all; previously only the NEURAL brain's threat input could learn to react to danger. | "Too early wastes feeding time" (SPEC.md §5.3) — fleeing and seeking food are mutually exclusive within a tick, so a larger `fleeDistance` means giving up more feeding opportunities to threats that were often never actually going to catch this fish. Emergent from the existing food economy, not a bolted-on tax. |
 
 ## Predation (SPEC.md §4.8, Milestone 6)
 
@@ -271,5 +272,38 @@ default is taxed (`visionRangeCostCoefficient × max(0, visionRange - 1.0)`), so
 default is completely free and only evolving farther than it costs anything — matching how vision
 range is described in the spec as a pure upgrade with a pure tax, unlike most other genes here
 which trade one capability off against another.
+
+## What Milestone 14 added: the first real predator-avoidance steering
+
+`fleeDistance` gives STEERING/HYBRID mode fish an actual reaction to nearby danger for the first
+time. Before this milestone, "threat" only existed as one of `evaluateBrain`'s NEURAL-mode sensory
+inputs (`docs/GENES.md`'s known simplifications already noted "no active hunting/chase steering"
+for predators; the prey side had the same gap in the other direction — a STEERING-mode fish never
+reacted to a predator at all, regardless of proximity). `nearestThreat` (`FishSystem.java`) reuses
+the exact same "could this candidate eat me" predicate `evaluateBrain`'s threat input already uses
+(`candidateDiet >= minCarnivoryToHunt` and `selfMass <= theirMouthMass`), so the two code paths
+agree on what counts as a threat.
+
+Defaults to `0`, the same "hasn't evolved this yet" pattern as `schoolingCohesion`/`schoolingAlignment`
+— confirmed against the full test suite, with one real exception found along the way (see below).
+
+Cost (SPEC.md §5.3: "too early wastes feeding time") is structural, not a tax: fleeing and
+food-seeking are mutually exclusive within `stepOneFish` — a fish that's actively fleeing this tick
+skips its food-seeking logic entirely, rather than running both and pretending they're free to
+combine. A larger `fleeDistance` means reacting to threats from farther away, including ones that
+were never actually close enough to catch this fish, each one a missed feeding tick.
+
+**A real, pre-existing test broke from registry growth alone** — the exact "adding a gene dilutes
+an unrelated genetic-distance check" fragility this project hit once before in Milestone 7.
+`SpeciesTrackerTest.newSpeciesRecordsTheFoundingFishsBirthSpeciesAsItsParent` diverged a test fish
+on a single gene (`bodyLength`, at its max) sized to just barely clear `compatibilityThreshold`
+(`0.15`) against the then-current registry size — margin of about `0.1523` vs `0.15`, under 2%.
+Adding `fleeDistance` as gene #23 (`GeneticDistance` normalizes by `registry.size()`, see
+`GeneticDistance.java`) pulled that specific comparison to `~0.1489`, just under the threshold,
+so the test's divergent fish stopped founding a new species — nothing about `fleeDistance`'s own
+behavior was involved; any 23rd gene, with any default, would have done the same. Fixed by
+diverging on two widely-ranged genes (`bodyLength` and `maturityAge`) instead of one, for margin
+that should survive quite a few more registry-growing milestones, not just today's gene count — see
+`docs/DECISIONS.md` for the full reasoning and why the fix was to the test, not the gene.
 
 See `SPEC.md` §5.3 for the full long-term gene list this will keep drawing from.

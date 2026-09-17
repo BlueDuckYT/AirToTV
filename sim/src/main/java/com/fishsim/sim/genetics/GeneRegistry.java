@@ -282,6 +282,26 @@ public final class GeneRegistry {
             + "mirroring how eye size/vision range is described in SPEC.md as a pure upgrade with a "
             + "pure energy tax, not a two-sided tradeoff like most other genes here."));
 
+    // --- Milestone 14 (SPEC.md §5.3 Behavior: "Flee distance" — the first real predator-avoidance
+    // steering STEERING mode has; previously only the NEURAL brain's threat input could learn to
+    // flee at all). ---
+
+    public static final int FLEE_DISTANCE_INDEX = STANDARD.register(new GeneDef(
+        "fleeDistance", "Flee Distance", "behavior",
+        0f, 150f, 0f, 15f,
+        "How far away (world units) this fish notices a threat — another fish whose mouthSize x "
+            + "mass could eat it, the same predicate FishSystem.evaluateBrain already uses for the "
+            + "NEURAL brain's threat input — and steers directly away from it (FishSystem.stepOneFish, "
+            + "STEERING/HYBRID mode). Defaults to 0 (never notices/flees), the same 'hasn't evolved "
+            + "this yet' default as schoolingCohesion/schoolingAlignment/dietPosition/toxicity/armor/"
+            + "spines, so a default-gened population's steering is completely unchanged (verified "
+            + "against the full test suite). Cost (SPEC.md §5.3: \"too early wastes feeding time\"): "
+            + "fleeing and food-seeking are mutually exclusive within a tick — while fleeing, this "
+            + "fish does not also run its seek-food logic that tick, so a larger fleeDistance means "
+            + "noticing threats (and giving up a feeding opportunity) from farther away, even when "
+            + "the threat was never actually going to catch it. An emergent cost from the existing "
+            + "food economy, not a bolted-on tax, the same pattern schoolingCohesion/Alignment use."));
+
     public GeneRegistry() {
     }
 }

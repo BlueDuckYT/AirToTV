@@ -58,6 +58,7 @@ uniform across all fish.
 | `fish.maturityAgeCostCoefficient` | double | `0.05` | The `maturityAge` gene's permanent metabolic tax (SPEC.md §5.3, Milestone 12) = this / `(maturityAge + maturityAgeCostFloor)`. |
 | `fish.maturityAgeCostFloor` | double | `50.0` | Added to `maturityAge` before dividing, so a gene value of `0` (the default) doesn't divide by zero. |
 | `fish.visionRangeCostCoefficient` | double | `0.15` | Energy/tick tax per unit the `visionRange` gene (SPEC.md §5.3, Milestone 13) sits above its neutral default of `1.0`. Staying at or below the default costs nothing. |
+| `fish.fleeWeight` | double | `70.0` | Steering weight for fleeing directly away from a detected threat (`fleeDistance` gene, SPEC.md §5.3, Milestone 14). `STEERING`/`HYBRID` only, gated behind a non-zero gene value. Stronger than `wanderWeight`/`seekFoodWeight`, representing urgent evasive action. |
 | `fish.temperaturePenaltyCoefficient` | double | `0.002` | Energy/tick per (degrees beyond `temperatureTolerance`)². See the `optimalTemperature`/`temperatureTolerance` genes, `docs/GENES.md`. |
 | `fish.temperatureToleranceCostCoefficient` | double | `0.0005` | Energy/tick per unit of `temperatureTolerance` — that gene's constant maintenance cost, charged even exactly at the optimum. |
 | `fish.minCarnivoryToHunt` | double | `0.1` | Fish with `dietPosition` below this never attempt to hunt (SPEC.md §4.8). |

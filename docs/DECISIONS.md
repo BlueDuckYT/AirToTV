@@ -825,3 +825,44 @@ it would have meant reasoning about four at once. Narrower scope now, with field
 line / smell (SPEC.md §5.3's other Senses-category ideas) left as the natural place to eventually
 cover the other sensing pathways, each with its own gene rather than one gene silently absorbing
 everything "sense-shaped."
+
+## Milestone 14
+
+**`fleeDistance` reuses `evaluateBrain`'s exact threat predicate instead of inventing a new
+definition of "danger."** `evaluateBrain` (NEURAL mode) already decides what counts as a threat to
+a given fish — `candidateDiet >= minCarnivoryToHunt` and `selfMass <= theirMouthMass` — for its own
+threat sensory input. The new `nearestThreat` helper backing STEERING/HYBRID mode's flee behavior
+uses the identical two checks, so a fish's neural brain and its steering system can never disagree
+about what's dangerous depending on which mode happens to be active. The alternative — a separate,
+independently-tuned "is this scary" definition for STEERING mode — would have made mode-switching
+change what a fish perceives as dangerous, not just how it reacts to that danger.
+
+**The "too early wastes feeding time" cost (SPEC.md §5.3) is structural (fleeing and food-seeking
+are mutually exclusive within a tick), not an additive tax the way `maturityAge`/`visionRange`
+model their costs.** Those two genes don't have a natural mechanical interaction to hook into (see
+their own Milestone 12/13 entries above), so a direct energy tax was the honest choice. `fleeDistance`
+is different: it already collides with an existing mechanic (`stepOneFish`'s food-seeking branch)
+by construction — a fish can't simultaneously swim toward food and away from a threat using the
+same one steering pass in this codebase's current design. Rather than layering an artificial tax on
+top of a real structural conflict that already exists, the conflict itself *is* the cost, measured
+the same way `schoolingCohesion`/`schoolingAlignment`'s "competition for food" cost is: something
+that falls out of the existing food economy rather than being asserted with a coefficient.
+
+**A pre-existing test broke purely from the registry growing to 23 genes — not from any bug in
+`fleeDistance` itself — and the fix was to the test, not the gene or the distance formula.**
+`SpeciesTrackerTest.newSpeciesRecordsTheFoundingFishsBirthSpeciesAsItsParent` diverged a test fish
+on a single gene (`bodyLength` at its max) with a margin against `compatibilityThreshold` (`0.15`)
+of about `0.1523` — under 2% headroom — because `GeneticDistance.distance` normalizes by
+`registry.size()` (`sqrt(sum / registry.size())`, see `GeneticDistance.java`): every gene added to
+the registry, regardless of that gene's own default value or what it does, slightly shrinks the
+normalized distance contributed by any single already-fixed gene difference. Registry size going
+from 22 to 23 pulled that test's margin to `~0.1489`, just under threshold, and the test failed —
+verified by hand-computing both values, not guessed. This is the identical structural issue
+Milestone 7 first hit and fixed by re-tuning thresholds; it will keep recurring roughly every time
+a new gene is added, by design, since range-normalized-per-gene-count distance is what makes
+`compatibilityThreshold` mean roughly the same thing regardless of how many genes exist. The fix
+here diverges the test fish on two widely-ranged genes (`bodyLength` and `maturityAge`) instead of
+one, pushing the margin from under 2% to comfortably large enough to absorb several more
+registry-growing milestones before needing another look — a `genomeWithTwo` test helper added
+specifically so future tests needing a "definitely different species" fixture don't reach for the
+same fragile single-gene pattern again.
