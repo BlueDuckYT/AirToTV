@@ -69,6 +69,7 @@ uniform across all fish.
 | `fish.colorDiscriminationCostCoefficient` | double | `0.1` | Energy/tick tax per unit `colorDiscrimination` sits above its neutral default of `1.0` (SPEC.md §5.3, Milestone 23). Staying at or below the default costs nothing. |
 | `fish.lateralLineRadiusBonus` | double | `60.0` | World units of extra flee-detection radius per unit of `lateralLineSensitivity` (SPEC.md §5.3, Milestone 24), added onto `fleeDistance`. |
 | `fish.lateralLineUpkeepCoefficient` | double | `0.002` | Energy/tick upkeep per unit of `lateralLineSensitivity`, whether or not it detects anything this tick. |
+| `fish.fieldOfViewAcuityBonus` | double | `0.5` | Detection-range bonus a narrower `fieldOfView` receives, at `fieldOfView=0` (SPEC.md §5.3, Milestone 25): `effectiveRadius = baseRadius × (1 + this × (1 - fieldOfView))`. |
 | `fish.temperaturePenaltyCoefficient` | double | `0.002` | Energy/tick per (degrees beyond `temperatureTolerance`)². See the `optimalTemperature`/`temperatureTolerance` genes, `docs/GENES.md`. |
 | `fish.temperatureToleranceCostCoefficient` | double | `0.0005` | Energy/tick per unit of `temperatureTolerance` — that gene's constant maintenance cost, charged even exactly at the optimum. |
 | `fish.minCarnivoryToHunt` | double | `0.1` | Fish with `dietPosition` below this never attempt to hunt (SPEC.md §4.8). |

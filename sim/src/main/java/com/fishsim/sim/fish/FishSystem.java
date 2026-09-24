@@ -481,8 +481,21 @@ public final class FishSystem {
             // has, not creating a wholly separate detection channel. Defaults to 0, so it adds
             // nothing when fleeDistance is also at its own default of 0 (see GeneRegistry).
             float lateralLineSensitivity = fish.genome(i).get(GeneRegistry.LATERAL_LINE_SENSITIVITY_INDEX);
-            double effectiveFleeRadius = fleeDistanceGene + lateralLineSensitivity * config.lateralLineRadiusBonus;
-            double[] threat = fleeDistanceGene > 0 ? nearestThreat(i, fish, config, effectiveFleeRadius) : null;
+            double baseFleeRadius = fleeDistanceGene + lateralLineSensitivity * config.lateralLineRadiusBonus;
+
+            // Field of view (SPEC.md §5.3 Senses, Milestone 25): trades angular coverage for
+            // detection range, not an energy tax — see GeneRegistry for why. Defaults to 1.0 (a
+            // full circle, half-angle = pi), which makes the angular filter below a no-op
+            // (every possible angle-to-candidate is within +/-pi of any heading) and the range
+            // bonus exactly 0, so nearestThreat's query is completely unchanged at the default.
+            float fieldOfView = fish.genome(i).get(GeneRegistry.FIELD_OF_VIEW_INDEX);
+            double effectiveFleeRadius = baseFleeRadius * (1 + config.fieldOfViewAcuityBonus * (1 - fieldOfView));
+            double halfAngle = fieldOfView * Math.PI;
+            double heading = Math.hypot(fish.vx(i), fish.vy(i)) > 1e-6
+                ? Math.atan2(fish.vy(i), fish.vx(i))
+                : wanderAngle;
+            double[] threat = fleeDistanceGene > 0
+                ? nearestThreat(i, fish, config, effectiveFleeRadius, heading, halfAngle) : null;
             if (threat != null) {
                 double dist = Math.hypot(threat[0], threat[1]);
                 if (dist > 1e-9) {
@@ -987,12 +1000,16 @@ public final class FishSystem {
     private static final double[] NO_SCHOOLING = {0, 0, 0, 0};
 
     /**
-     * The nearest fish within {@code radius} whose mouth could eat this one (same predicate
-     * evaluateBrain's threat input already uses), as a {@code [dx, dy]} vector from this fish
-     * toward it — or {@code null} if none is in range. Backs the {@code fleeDistance} gene's
-     * STEERING/HYBRID mode flee steering (Milestone 14).
+     * The nearest fish within {@code radius} and within {@code halfAngle} of {@code heading}
+     * whose mouth could eat this one (same predicate evaluateBrain's threat input already uses),
+     * as a {@code [dx, dy]} vector from this fish toward it — or {@code null} if none is in
+     * range. Backs the {@code fleeDistance} gene's STEERING/HYBRID mode flee steering (Milestone
+     * 14); {@code heading}/{@code halfAngle} back the {@code fieldOfView} gene (Milestone 25) —
+     * {@code halfAngle >= Math.PI} makes the angular check below a no-op, since no possible angle
+     * difference can exceed it.
      */
-    private double[] nearestThreat(int i, FishPopulation fish, FishConfig config, double radius) {
+    private double[] nearestThreat(int i, FishPopulation fish, FishConfig config, double radius,
+                                    double heading, double halfAngle) {
         double px = fish.x(i);
         double py = fish.y(i);
         double selfMass = fish.mass(i);
@@ -1018,6 +1035,14 @@ public final class FishSystem {
             }
             double dx = fish.x(c) - px;
             double dy = fish.y(c) - py;
+            if (halfAngle < Math.PI) {
+                double angleToCandidate = Math.atan2(dy, dx);
+                double angleDiff = Math.abs(angleToCandidate - heading);
+                angleDiff = Math.min(angleDiff, 2 * Math.PI - angleDiff); // wrap to [0, pi]
+                if (angleDiff > halfAngle) {
+                    continue; // outside this fish's field of view
+                }
+            }
             double dist2 = dx * dx + dy * dy;
             if (dist2 < bestDist2) {
                 bestDist2 = dist2;

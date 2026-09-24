@@ -59,6 +59,7 @@ selection against them showed.
 | `parentalCare` | behavior | `[0, 1]` | `0` | How much a parent invests in its brood at the reproduction event (SPEC.md §5.3: "guards eggs, raising survival") — each offspring gets `parentalCareEnergyBonusPerOffspring × parentalCare` extra starting energy on top of `eggEnergy`. Modeled at the reproduction event, not as an ongoing guarding state (see "What Milestone 22 added"). Defaults to `0` (no bonus, today's behavior unchanged). | "Parent can't feed while guarding" (SPEC.md §5.3) — a one-time `parentalCareGuardingCost × parentalCare` paid by the parent per reproduction event, on top of the ordinary `clutchSize × eggEnergy` cost. |
 | `colorDiscrimination` | senses | `[0.5, 2]` | `1.0` | Multiplier on a predator's own sensitivity to `detectionChance`'s camouflage-contrast term only (SPEC.md §5.3: "see through camouflage") — the `preyColorPreference`/`preySizePreference` terms in that same formula are untouched. Defaults to `1.0` (neutral, reproduces today's contrast weighting exactly), the same shape `visionRange` uses. Only the predator-detection half of "see through camouflage, judge mate colors" is implemented. | Only the portion ABOVE the neutral default of `1.0` is taxed (`colorDiscriminationCostCoefficient × max(0, colorDiscrimination - 1.0)`, SPEC.md §5.3: "energy cost") — staying at or below the default costs nothing extra. |
 | `lateralLineSensitivity` | senses | `[0, 1]` | `0` | Extends the `fleeDistance` gene's own detection radius by `lateralLineRadiusBonus × this gene` (SPEC.md §5.3: "detect nearby movement in any light" — nothing about the bonus depends on `Environment.lightAt`). Only extends an already-evolved flee radius; has no effect while `fleeDistance` is at its own default of `0`. Defaults to `0`, so the two zero defaults compound to no effect, matching every other zero-default Behavior/Senses gene this session. | `lateralLineUpkeepCoefficient × this gene` (SPEC.md §5.3: "energy cost") — a constant per-tick tax, the same upkeep-regardless-of-use pattern `jawStrength`/`spines`/`toxicity` already use. |
+| `fieldOfView` | senses | `[0, 1]` | `1.0` | Fraction of a full circle a fish's `fleeDistance` threat-detection cone covers (SPEC.md §5.3: "wider awareness"), centered on its current heading (velocity direction, falling back to `wanderAngle` near-stationary). Only narrows `nearestThreat`'s candidates, not `nearestPrey`/`huntingStyle`'s. Defaults to `1.0` — a half-angle of exactly π, which can never exceed any angle difference, so the angular filter is a structural no-op at the default. | "Lower acuity/range at the edges" (SPEC.md §5.3) — not an energy tax: a narrower cone gets a detection-*range* bonus instead (`effectiveRadius × (1 + fieldOfViewAcuityBonus × (1 - fieldOfView))`), so wide awareness and long acuity are a genuine two-sided tradeoff, not both free. |
 
 ## Predation (SPEC.md §4.8, Milestone 6)
 
@@ -524,5 +525,37 @@ to no effect, verified against the full test suite (0 existing tests needed fixi
 or not a threat happens to be in range to benefit from it this tick) rather than the one-sided-tax
 shape `visionRange`/`colorDiscrimination`/`fatStorageCapacity` use — the more apt precedent here,
 since this gene's neutral "hasn't evolved" value is `0`, not `1.0`.
+
+## What Milestone 25 added: field of view, traded for range instead of taxed
+
+`fieldOfView` closes SPEC.md §5.3 Senses' own entry. Unlike `visionRange`/`colorDiscrimination`
+(whose "hasn't evolved this" state is a `1.0` multiplier that's cheap to leave alone) or
+`lateralLineSensitivity`/`territoriality` (whose neutral state is `0`, a structure that isn't
+there yet), `fieldOfView`'s SPEC-described benefit (wider awareness) and its own natural default
+(a fish that hasn't specialized should plausibly see in all directions, `1.0`) are the *same*
+value — there's no "hasn't evolved this" state distinct from "already has the described benefit."
+Rather than force a real default-cost design (the path `aggression`/`activityCycle` took), this
+gene resolves the tension structurally: the cost is a *foregone* detection-range bonus, not
+anything charged to a wide-FOV fish. A narrower cone (`fieldOfView` below `1.0`) receives
+`effectiveRadius × (1 + fieldOfViewAcuityBonus × (1 - fieldOfView))` — more reach within a smaller
+slice of the world — while `1.0` gets the bonus's `0` case exactly, leaving both the angular
+coverage *and* the radius completely unchanged from before this gene existed (verified against the
+full test suite; the geometry guarantees it, not just the measurement).
+
+Only narrows `nearestThreat` (`fleeDistance`'s own detection, Milestone 14), not
+`nearestPrey`/`huntingStyle`'s — the same one-pathway scoping `colorDiscrimination` used for
+`detectionChance`'s contrast term. Heading is derived from velocity, falling back to `wanderAngle`
+when nearly stationary — reusing `evaluateBrain`'s existing NEURAL-mode heading computation
+verbatim rather than inventing a second way to ask "which way is this fish facing."
+
+Testing caught two bugs in the test file itself, not in production code — worth recording since
+both stemmed from forgetting an already-existing mechanic was still active. First, the test fish
+started exactly at `worldHeight / 2`, which is `preferredDepth`'s own default target (Milestone
+18) — the moment the fish drifted off that exact point, the always-on depth-seeking pull
+reasserted itself and confounded the measurement; fixed by setting `preferredDepthWeight = 0` for
+the test. Second, one test's assertion direction was simply backwards: with the prey already
+drifting *toward* the threat (by construction, to give the range bonus something to prove), a
+correctly-fleeing fish ends up *farther* from an undetected baseline that keeps closing in freely,
+not closer — the initial assertion had the inequality flipped.
 
 See `SPEC.md` §5.3 for the full long-term gene list this will keep drawing from.

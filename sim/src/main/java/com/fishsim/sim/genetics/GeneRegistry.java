@@ -514,6 +514,29 @@ public final class GeneRegistry {
             + "to actually benefit from it this tick — the same upkeep-regardless-of-use pattern "
             + "jawStrength/spines/toxicity already use for their own sensory/defensive structures."));
 
+    // --- Milestone 25 (SPEC.md §5.3 Senses: "Field of view"). ---
+
+    public static final int FIELD_OF_VIEW_INDEX = STANDARD.register(new GeneDef(
+        "fieldOfView", "Field Of View", "senses",
+        0f, 1f, 1f, 0.15f,
+        "Fraction [0,1] of a full circle this fish's threat-detection cone covers (SPEC.md §5.3: "
+            + "\"wider awareness\"), centered on its current heading (velocity direction, falling "
+            + "back to wanderAngle when nearly stationary — the same heading-derivation "
+            + "evaluateBrain's NEURAL mode already uses). Only narrows FishSystem.nearestThreat's "
+            + "candidates (fleeDistance's own detection, Milestone 14), not nearestPrey/huntingStyle's "
+            + "— kept to the one pathway this gene most naturally pairs with (a prey animal's "
+            + "situational awareness of danger), the same narrow-scope choice colorDiscrimination "
+            + "made for detectionChance's contrast term alone. Defaults to 1.0 — a half-angle of "
+            + "exactly pi, which can never exceed any possible angle difference, so the angular "
+            + "filter is a structural no-op at the default (verified against the full test suite, "
+            + "not merely assumed from the geometry). Cost (SPEC.md §5.3: \"lower acuity/range at "
+            + "the edges\") is not an energy tax: fieldOfViewAcuityBonus scales a detection-RANGE "
+            + "bonus that only a narrower cone receives (effectiveRadius = baseRadius * (1 + "
+            + "fieldOfViewAcuityBonus * (1 - fieldOfView))), so wide awareness and long acuity are a "
+            + "genuine two-sided tradeoff — a fish can have one or the other, not both — with the "
+            + "default (full awareness, no range bonus) costing nothing extra, only trading away "
+            + "what a narrower fish could have had instead."));
+
     public GeneRegistry() {
     }
 }

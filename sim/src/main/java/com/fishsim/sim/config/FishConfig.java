@@ -249,6 +249,11 @@ public final class FishConfig {
     /** Energy/tick upkeep per unit of lateralLineSensitivity, whether or not it detects anything this tick. */
     public double lateralLineUpkeepCoefficient = 0.002;
 
+    // --- Field of view (SPEC.md §5.3 Senses, Milestone 25) ---
+
+    /** Detection-range bonus a narrower fieldOfView receives, at fieldOfView=0: effectiveRadius = baseRadius * (1 + this * (1 - fieldOfView)). */
+    public double fieldOfViewAcuityBonus = 0.5;
+
     // --- Maturity age (SPEC.md §5.3 Reproduction, Milestone 12) ---
 
     /** The maturityAge gene's permanent metabolic tax = maturityAgeCostCoefficient / (maturityAge + maturityAgeCostFloor). */
@@ -305,6 +310,7 @@ public final class FishConfig {
         requireNonNegative("fish.colorDiscriminationCostCoefficient", colorDiscriminationCostCoefficient);
         requireNonNegative("fish.lateralLineRadiusBonus", lateralLineRadiusBonus);
         requireNonNegative("fish.lateralLineUpkeepCoefficient", lateralLineUpkeepCoefficient);
+        requireNonNegative("fish.fieldOfViewAcuityBonus", fieldOfViewAcuityBonus);
         requireNonNegative("fish.baseCatchChance", baseCatchChance);
         requireNonNegative("fish.jawStrengthCatchWeight", jawStrengthCatchWeight);
         requireNonNegative("fish.armorCatchWeight", armorCatchWeight);

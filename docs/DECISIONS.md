@@ -1183,3 +1183,35 @@ the 70-unit starting distance. Caught by the test's own assertion failing exactl
 by a subtler numeric mismatch; fixed by leaving `minCarnivoryToHunt` at its default, relying on
 `huntRadius`'s own much shorter range (40, well under the 70-unit starting gap) to keep the
 predator from actually landing a catch during the test instead.
+
+## Milestone 25
+
+**`fieldOfView`'s cost is a foregone detection-range bonus, not an energy tax — a third cost shape
+alongside this session's two established ones, chosen because the other two structurally don't
+fit here.** The one-sided-tax pattern (`visionRange`/`colorDiscrimination`/`fatStorageCapacity`)
+needs a neutral value that's cheap to sit at while a *different* value is expensive; the constant-
+upkeep pattern (`jawStrength`/`lateralLineSensitivity`) needs a `0` "doesn't exist yet" state. Field
+of view has neither: SPEC.md §5.3's described benefit ("wider awareness") and the gene's own most
+defensible default (a fish that hasn't specialized plausibly sees all around, `1.0`) are the *same*
+value, so there's no direction to tax that doesn't either charge the default something (the
+`aggression`/`activityCycle` path) or tax nothing at all (silently defeating the gene's own SPEC-
+described tradeoff). Making the cost a *foregone* range bonus instead — something only a narrower
+cone receives — sidesteps the dilemma: nothing is ever charged to anyone, but wide awareness and
+long acuity are still a genuine two-sided choice, verified by the full test suite passing with
+zero regressions (the geometry guarantees `1.0` is a structural no-op, not just an empirically
+lucky one).
+
+**Two bugs surfaced during testing, both in the test file, both from forgetting an
+already-implemented mechanic was still live — worth recording as a pattern, not just fixing.** The
+first test placed its fish exactly at `worldHeight / 2`, which happens to be `preferredDepth`'s own
+default target (Milestone 18); the moment the fish drifted even slightly, that always-on pull
+reasserted itself and produced motion that looked like (but wasn't) a field-of-view effect —
+diagnosed by adding temporary debug prints of `ax`/`ay` directly in `FishSystem.stepOneFish` and
+recognizing the magnitude (`15.0`) as `preferredDepthWeight`'s exact value, not `fleeWeight`'s
+(`70.0`). The second was a plain logic error: with the prey deliberately set up already drifting
+toward the threat (so there'd be something for the range bonus to detect), a correctly-fleeing
+fish ends up *farther* from an undetected baseline that keeps closing in on its own — the initial
+assertion had this backwards. Thirteen genes into this session, the genes already built are dense
+enough that a new test's "obviously fine" setup (a round starting coordinate, an undisturbed
+initial velocity) can silently collide with one of them; the fix in both cases was recognizing the
+collision, not doubting the new gene's own logic.
