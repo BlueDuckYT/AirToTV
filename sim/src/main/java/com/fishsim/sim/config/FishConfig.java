@@ -241,6 +241,14 @@ public final class FishConfig {
     /** Energy tax per tick per unit of colorDiscrimination above its neutral default of 1.0. */
     public double colorDiscriminationCostCoefficient = 0.1;
 
+    // --- Lateral line sensitivity (SPEC.md §5.3 Senses, Milestone 24) ---
+
+    /** World units of extra flee-detection radius per unit of lateralLineSensitivity, added onto fleeDistance. */
+    public double lateralLineRadiusBonus = 60.0;
+
+    /** Energy/tick upkeep per unit of lateralLineSensitivity, whether or not it detects anything this tick. */
+    public double lateralLineUpkeepCoefficient = 0.002;
+
     // --- Maturity age (SPEC.md §5.3 Reproduction, Milestone 12) ---
 
     /** The maturityAge gene's permanent metabolic tax = maturityAgeCostCoefficient / (maturityAge + maturityAgeCostFloor). */
@@ -295,6 +303,8 @@ public final class FishConfig {
         requireNonNegative("fish.parentalCareEnergyBonusPerOffspring", parentalCareEnergyBonusPerOffspring);
         requireNonNegative("fish.parentalCareGuardingCost", parentalCareGuardingCost);
         requireNonNegative("fish.colorDiscriminationCostCoefficient", colorDiscriminationCostCoefficient);
+        requireNonNegative("fish.lateralLineRadiusBonus", lateralLineRadiusBonus);
+        requireNonNegative("fish.lateralLineUpkeepCoefficient", lateralLineUpkeepCoefficient);
         requireNonNegative("fish.baseCatchChance", baseCatchChance);
         requireNonNegative("fish.jawStrengthCatchWeight", jawStrengthCatchWeight);
         requireNonNegative("fish.armorCatchWeight", armorCatchWeight);

@@ -475,7 +475,14 @@ public final class FishSystem {
             // non-zero gene, same pattern as schooling below — defaults to 0 (never flees), so a
             // default-gened population's steering is unaffected.
             float fleeDistanceGene = fish.genome(i).get(GeneRegistry.FLEE_DISTANCE_INDEX);
-            double[] threat = fleeDistanceGene > 0 ? nearestThreat(i, fish, config, fleeDistanceGene) : null;
+            // Lateral line sensitivity (SPEC.md §5.3 Senses, Milestone 24): extends an
+            // already-evolved flee radius rather than triggering fleeing on its own — "detect
+            // nearby movement in any light" reads naturally as sharpening a sense a fish already
+            // has, not creating a wholly separate detection channel. Defaults to 0, so it adds
+            // nothing when fleeDistance is also at its own default of 0 (see GeneRegistry).
+            float lateralLineSensitivity = fish.genome(i).get(GeneRegistry.LATERAL_LINE_SENSITIVITY_INDEX);
+            double effectiveFleeRadius = fleeDistanceGene + lateralLineSensitivity * config.lateralLineRadiusBonus;
+            double[] threat = fleeDistanceGene > 0 ? nearestThreat(i, fish, config, effectiveFleeRadius) : null;
             if (threat != null) {
                 double dist = Math.hypot(threat[0], threat[1]);
                 if (dist > 1e-9) {
@@ -693,6 +700,12 @@ public final class FishSystem {
             + spines * config.spinesUpkeepCoefficient
             + toxicity * config.toxicityUpkeepCoefficient) * dt;
 
+        // Lateral line sensitivity (SPEC.md §5.3 Senses, Milestone 24): same constant-upkeep
+        // pattern as jawStrength/spines/toxicity above — a sensory organ costs energy to maintain
+        // whether or not a threat happens to be in range to actually benefit from it this tick.
+        float lateralLine = genome.get(GeneRegistry.LATERAL_LINE_SENSITIVITY_INDEX);
+        double lateralLineUpkeep = lateralLine * config.lateralLineUpkeepCoefficient * dt;
+
         // Temperature (SPEC.md §4.9, §5.3): a penalty beyond the fish's tolerance window around
         // its own optimum, plus a small constant tax for how wide that window is (so tolerance
         // isn't a free upgrade) — see optimalTemperature/temperatureTolerance in GeneRegistry.
@@ -761,7 +774,7 @@ public final class FishSystem {
 
         double newEnergy = fish.energy(i) - movementCost - basalMetabolism - temperatureCost - predationUpkeep
             - maturityAgeCost - visionRangeCost - fatStorageCost - territorialFightCost - activityCycleCost
-            - colorDiscriminationCost + eaten * plantDigestionEfficiency;
+            - colorDiscriminationCost - lateralLineUpkeep + eaten * plantDigestionEfficiency;
         // Fat storage capacity's cap (SPEC.md §5.3: "survives famine"): whatever this fish can't
         // store is simply wasted, not returned to the environment — an overfull fish doesn't get a
         // second corpse-value credit for food it never actually digested.

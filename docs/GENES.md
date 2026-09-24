@@ -58,6 +58,7 @@ selection against them showed.
 | `activityCycle` | behavior | `[0, 1]` | `1.0` | Preferred light level — 0 nocturnal, 1 diurnal (SPEC.md §5.3, needs a day/night cycle: see `EventsConfig.dayNightEnabled`, Milestone 21). Compared each tick against `Environment.lightAt`. Defaults to `1.0`, exactly matching this sim's surface light with no day/night cycle active — the same "default matches the unmodified baseline" property `optimalTemperature` already has. | `activityCycleCostCoefficient × \|lightAt01 - activityCycle\|` (SPEC.md §5.3: "matches or mismatches sense genes") — grows with depth even at the default (light dims with depth like temperature drops), and further with an active day/night mismatch. |
 | `parentalCare` | behavior | `[0, 1]` | `0` | How much a parent invests in its brood at the reproduction event (SPEC.md §5.3: "guards eggs, raising survival") — each offspring gets `parentalCareEnergyBonusPerOffspring × parentalCare` extra starting energy on top of `eggEnergy`. Modeled at the reproduction event, not as an ongoing guarding state (see "What Milestone 22 added"). Defaults to `0` (no bonus, today's behavior unchanged). | "Parent can't feed while guarding" (SPEC.md §5.3) — a one-time `parentalCareGuardingCost × parentalCare` paid by the parent per reproduction event, on top of the ordinary `clutchSize × eggEnergy` cost. |
 | `colorDiscrimination` | senses | `[0.5, 2]` | `1.0` | Multiplier on a predator's own sensitivity to `detectionChance`'s camouflage-contrast term only (SPEC.md §5.3: "see through camouflage") — the `preyColorPreference`/`preySizePreference` terms in that same formula are untouched. Defaults to `1.0` (neutral, reproduces today's contrast weighting exactly), the same shape `visionRange` uses. Only the predator-detection half of "see through camouflage, judge mate colors" is implemented. | Only the portion ABOVE the neutral default of `1.0` is taxed (`colorDiscriminationCostCoefficient × max(0, colorDiscrimination - 1.0)`, SPEC.md §5.3: "energy cost") — staying at or below the default costs nothing extra. |
+| `lateralLineSensitivity` | senses | `[0, 1]` | `0` | Extends the `fleeDistance` gene's own detection radius by `lateralLineRadiusBonus × this gene` (SPEC.md §5.3: "detect nearby movement in any light" — nothing about the bonus depends on `Environment.lightAt`). Only extends an already-evolved flee radius; has no effect while `fleeDistance` is at its own default of `0`. Defaults to `0`, so the two zero defaults compound to no effect, matching every other zero-default Behavior/Senses gene this session. | `lateralLineUpkeepCoefficient × this gene` (SPEC.md §5.3: "energy cost") — a constant per-tick tax, the same upkeep-regardless-of-use pattern `jawStrength`/`spines`/`toxicity` already use. |
 
 ## Predation (SPEC.md §4.8, Milestone 6)
 
@@ -505,5 +506,23 @@ test suite (0 existing tests needed fixing). Only the predator-detection half of
 through camouflage, judge mate colors" is implemented — the mate-judgment half is left out, the
 same kind of partial implementation `maturityAge` chose for "maturity age / size" (only the age
 half).
+
+## What Milestone 24 added: lateral line sensitivity, extending an existing sense rather than a new one
+
+`lateralLineSensitivity` closes SPEC.md §5.3 Senses' own entry, implemented as an extension of
+`fleeDistance`'s existing detection radius (`nearestThreat`, Milestone 14) rather than a second,
+independent detection channel that could trigger fleeing on its own. "Detect nearby movement in
+any light" is satisfied by construction — the bonus radius is a flat number, with nothing in its
+computation touching `Environment.lightAt` at all, unlike `visionRange`/`colorDiscrimination`
+which are explicitly about *seeing*.
+
+This means the gene only does anything when paired with a nonzero `fleeDistance`: `nearestThreat`
+is only ever called when `fleeDistance > 0` to begin with, so a fish still at that gene's own
+default gets nothing from any amount of `lateralLineSensitivity` — the two zero defaults compound
+to no effect, verified against the full test suite (0 existing tests needed fixing). Cost mirrors
+`jawStrength`/`spines`/`toxicity`'s existing upkeep pattern (a constant per-tick tax, paid whether
+or not a threat happens to be in range to benefit from it this tick) rather than the one-sided-tax
+shape `visionRange`/`colorDiscrimination`/`fatStorageCapacity` use — the more apt precedent here,
+since this gene's neutral "hasn't evolved" value is `0`, not `1.0`.
 
 See `SPEC.md` §5.3 for the full long-term gene list this will keep drawing from.

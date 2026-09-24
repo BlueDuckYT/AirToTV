@@ -494,6 +494,26 @@ public final class GeneRegistry {
             + "the portion ABOVE the neutral default is taxed (colorDiscriminationCostCoefficient * "
             + "max(0, colorDiscrimination - 1.0)) — staying at or below the default costs nothing."));
 
+    // --- Milestone 24 (SPEC.md §5.3 Senses: "Lateral line sensitivity"). ---
+
+    public static final int LATERAL_LINE_SENSITIVITY_INDEX = STANDARD.register(new GeneDef(
+        "lateralLineSensitivity", "Lateral Line Sensitivity", "senses",
+        0f, 1f, 0f, 0.15f,
+        "Extends how far this fish's own fleeDistance gene can detect a threat (SPEC.md §5.3: "
+            + "\"detect nearby movement in any light\") — FishSystem.stepOneFish adds "
+            + "lateralLineRadiusBonus * this gene onto fleeDistance before calling nearestThreat, "
+            + "rather than opening an independent detection channel that could trigger fleeing on "
+            + "its own. 'In any light' is satisfied trivially: unlike visionRange/colorDiscrimination, "
+            + "nothing about this bonus depends on Environment.lightAt at all. Only extends an "
+            + "already-evolved flee radius — a fish with fleeDistance still at its own default of 0 "
+            + "gets no benefit from any amount of lateralLineSensitivity, since nearestThreat is only "
+            + "called at all when fleeDistance > 0 (see fleeDistance's own doc). Defaults to 0, so it "
+            + "adds nothing when paired with fleeDistance's own zero default — verified against the "
+            + "full test suite. Cost (SPEC.md §5.3: \"energy cost\"): lateralLineUpkeepCoefficient * "
+            + "this gene, a constant per-tick tax paid whether or not a threat happens to be in range "
+            + "to actually benefit from it this tick — the same upkeep-regardless-of-use pattern "
+            + "jawStrength/spines/toxicity already use for their own sensory/defensive structures."));
+
     public GeneRegistry() {
     }
 }

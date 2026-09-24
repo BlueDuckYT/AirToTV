@@ -67,6 +67,8 @@ uniform across all fish.
 | `fish.parentalCareEnergyBonusPerOffspring` | double | `3.0` | Extra starting energy per offspring, on top of `eggEnergy`, scaled by the `parentalCare` gene (SPEC.md §5.3, Milestone 22). |
 | `fish.parentalCareGuardingCost` | double | `1.0` | One-time energy cost paid by the parent per reproduction event (not per offspring), scaled by the `parentalCare` gene. |
 | `fish.colorDiscriminationCostCoefficient` | double | `0.1` | Energy/tick tax per unit `colorDiscrimination` sits above its neutral default of `1.0` (SPEC.md §5.3, Milestone 23). Staying at or below the default costs nothing. |
+| `fish.lateralLineRadiusBonus` | double | `60.0` | World units of extra flee-detection radius per unit of `lateralLineSensitivity` (SPEC.md §5.3, Milestone 24), added onto `fleeDistance`. |
+| `fish.lateralLineUpkeepCoefficient` | double | `0.002` | Energy/tick upkeep per unit of `lateralLineSensitivity`, whether or not it detects anything this tick. |
 | `fish.temperaturePenaltyCoefficient` | double | `0.002` | Energy/tick per (degrees beyond `temperatureTolerance`)². See the `optimalTemperature`/`temperatureTolerance` genes, `docs/GENES.md`. |
 | `fish.temperatureToleranceCostCoefficient` | double | `0.0005` | Energy/tick per unit of `temperatureTolerance` — that gene's constant maintenance cost, charged even exactly at the optimum. |
 | `fish.minCarnivoryToHunt` | double | `0.1` | Fish with `dietPosition` below this never attempt to hunt (SPEC.md §4.8). |

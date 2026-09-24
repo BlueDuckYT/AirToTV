@@ -1150,3 +1150,36 @@ only setting where the gene does anything interesting) — genuinely probabilist
 measures a catch rate across many seeds and asserts the higher-discrimination rate is greater,
 the same statistical-measurement approach `WorldSelectionTest` uses for evolutionary outcomes,
 applied here to a single formula instead of a multi-generation run.
+
+## Milestone 24
+
+**`lateralLineSensitivity` extends `fleeDistance`'s existing detection radius rather than opening
+a second, independent "notice a threat" pathway.** SPEC.md §5.3 describes it generically ("detect
+nearby movement"), which could have meant its own trigger for fleeing, decoupled from `fleeDistance`
+entirely. That would have doubled the surface needing verification — two independent conditions
+under which a fish starts fleeing, instead of one condition with two contributing genes — for a
+sense whose biological role (a lateral line organ) is naturally an *enhancement* to an existing
+danger-sensing behavior, not a wholly separate one. Extending the radius keeps `nearestThreat`'s
+own gating (`fleeDistance > 0`) as the single trigger, with `lateralLineSensitivity` only ever
+mattering once that trigger is already live.
+
+**Cost uses the `jawStrength`/`spines`/`toxicity` upkeep pattern, not the `visionRange`/
+`colorDiscrimination`/`fatStorageCapacity` one-sided-tax pattern — the two established cost shapes
+this session has settled into for Senses/Physiology genes, applied to whichever one actually fits.**
+The one-sided-tax shape exists specifically for genes whose neutral "hasn't evolved this" value is
+`1.0` (a multiplier), so only exceeding baseline costs anything. `lateralLineSensitivity`'s neutral
+value is `0` (no organ at all), the same shape `jawStrength`/`spines`/`toxicity` already have — a
+physical structure that costs upkeep in proportion to how much of it exists, checked at design time
+against the *existing* precedent rather than defaulting to whichever pattern was used most recently.
+
+**A test-writing bug, not a production one, was the actual failure caught this milestone.** The
+first version of `lateralLineSensitivityExtendsTheFleeDistanceRadius` copied the
+`minCarnivoryToHunt = 2.0` override several other tests use specifically to *suppress* predation —
+but this test's whole point was to have `nearestThreat` recognize the predator as a threat, and
+that same predicate checks `candidateDiet >= minCarnivoryToHunt`. Setting it to `2.0` (above the
+gene's own max of `1.0`) made the predator un-recognizable as a threat regardless of radius,
+so neither the baseline nor the extended-radius case ever fled — both gaps came back identically at
+the 70-unit starting distance. Caught by the test's own assertion failing exactly as designed, not
+by a subtler numeric mismatch; fixed by leaving `minCarnivoryToHunt` at its default, relying on
+`huntRadius`'s own much shorter range (40, well under the 70-unit starting gap) to keep the
+predator from actually landing a catch during the test instead.
