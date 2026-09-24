@@ -129,7 +129,14 @@ public final class FishSystem {
             }
             int clutchSize = Math.max(1, Math.round(parent.get(GeneRegistry.CLUTCH_SIZE_INDEX)));
             double eggEnergy = parent.get(GeneRegistry.EGG_ENERGY_INDEX);
-            double totalCost = clutchSize * eggEnergy;
+            // Parental care (SPEC.md §5.3 Behavior, Milestone 22): extra energy invested in each
+            // offspring, plus a one-time guarding cost for the whole brood — see GeneRegistry for
+            // why this is modeled at the reproduction event itself rather than as an ongoing
+            // per-tick guarding state.
+            double parentalCare = parent.get(GeneRegistry.PARENTAL_CARE_INDEX);
+            double parentalCareBonus = config.parentalCareEnergyBonusPerOffspring * parentalCare;
+            double guardingCost = config.parentalCareGuardingCost * parentalCare;
+            double totalCost = clutchSize * (eggEnergy + parentalCareBonus) + guardingCost;
             if (fish.energy(i) - totalCost <= 0) {
                 continue; // reproducing now would kill the parent outright; wait for more energy
             }
@@ -166,7 +173,8 @@ public final class FishSystem {
                 double radius = rng.nextDouble(0, config.reproductionScatterRadius);
                 double childX = clamp(px + Math.cos(angle) * radius, 0, worldWidth);
                 double childY = clamp(py + Math.sin(angle) * radius, 0, worldHeight);
-                int childIndex = fish.spawn(childX, childY, eggEnergy, childGenome, parentAId, parentBId, childGeneration, birthSpecies);
+                int childIndex = fish.spawn(childX, childY, eggEnergy + parentalCareBonus, childGenome,
+                    parentAId, parentBId, childGeneration, birthSpecies);
                 if (brainsEnabled) {
                     NeuralBrain childBrain = mateBrain != null
                         ? parentBrain.crossoverWith(mateBrain, rng).mutate(brainConfig, rng)

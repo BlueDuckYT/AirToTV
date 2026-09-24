@@ -448,6 +448,29 @@ public final class GeneRegistry {
             + "temperature drops with it) and grows further whenever a day/night cycle is active and "
             + "this fish's schedule doesn't match the current light level."));
 
+    // --- Milestone 22 (SPEC.md §5.3 Behavior: "Parental care"). ---
+
+    public static final int PARENTAL_CARE_INDEX = STANDARD.register(new GeneDef(
+        "parentalCare", "Parental Care", "behavior",
+        0f, 1f, 0f, 0.15f,
+        "How much this parent invests in guarding its brood right after birth (SPEC.md §5.3: "
+            + "\"guards eggs, raising survival\"). Modeled at the reproduction event itself in "
+            + "FishSystem.reproduce() rather than as an ongoing per-tick guarding behavior state: "
+            + "each offspring is born with parentalCareEnergyBonusPerOffspring * this gene of extra "
+            + "starting energy on top of eggEnergy (a real, measurable survival boost — more energy "
+            + "at birth means more ticks of basal metabolism survived before the first meal), and the "
+            + "parent additionally pays a one-time parentalCareGuardingCost for the whole brood, on "
+            + "top of the ordinary clutchSize * eggEnergy cost. An ongoing 'is this fish currently "
+            + "guarding' state (mirroring wanderAngle's per-fish persistence) was considered and "
+            + "rejected: it would have needed threading through FishPopulation's arrays and both "
+            + "save/load DTOs, the exact multi-site surface that already produced a real bug once "
+            + "this session (wanderAngle missing from WorldSave, Milestone 10) — see territoriality's "
+            + "own doc for the identical reasoning. Defaults to 0 (no bonus, no extra cost — exactly "
+            + "today's reproduction behavior), the same zero-regression pattern schoolingCohesion/"
+            + "fleeDistance use. Cost (SPEC.md §5.3: \"parent can't feed while guarding\"): the "
+            + "guarding cost is the direct stand-in for that lost feeding time, paid once per "
+            + "reproduction event rather than modeled as literally skipping food-seeking ticks."));
+
     public GeneRegistry() {
     }
 }

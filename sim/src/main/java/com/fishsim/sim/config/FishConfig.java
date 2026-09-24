@@ -228,6 +228,14 @@ public final class FishConfig {
     /** Energy tax per tick per unit of mismatch between activityCycle and the current light level at this fish's position. */
     public double activityCycleCostCoefficient = 0.05;
 
+    // --- Parental care (SPEC.md §5.3 Behavior, Milestone 22) ---
+
+    /** Extra starting energy per offspring, on top of eggEnergy, scaled by the parentalCare gene. */
+    public double parentalCareEnergyBonusPerOffspring = 3.0;
+
+    /** One-time energy cost paid by the parent per reproduction event (not per offspring), scaled by the parentalCare gene. */
+    public double parentalCareGuardingCost = 1.0;
+
     // --- Maturity age (SPEC.md §5.3 Reproduction, Milestone 12) ---
 
     /** The maturityAge gene's permanent metabolic tax = maturityAgeCostCoefficient / (maturityAge + maturityAgeCostFloor). */
@@ -279,6 +287,8 @@ public final class FishConfig {
         requireNonNegative("fish.territorialFightEnergyCost", territorialFightEnergyCost);
         requireNonNegative("fish.huntingPursuitWeight", huntingPursuitWeight);
         requireNonNegative("fish.activityCycleCostCoefficient", activityCycleCostCoefficient);
+        requireNonNegative("fish.parentalCareEnergyBonusPerOffspring", parentalCareEnergyBonusPerOffspring);
+        requireNonNegative("fish.parentalCareGuardingCost", parentalCareGuardingCost);
         requireNonNegative("fish.baseCatchChance", baseCatchChance);
         requireNonNegative("fish.jawStrengthCatchWeight", jawStrengthCatchWeight);
         requireNonNegative("fish.armorCatchWeight", armorCatchWeight);

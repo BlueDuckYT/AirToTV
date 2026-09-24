@@ -1096,3 +1096,34 @@ interacting in one formula simultaneously, each shift compounding the others' al
 behavior in ways nobody could verify in isolation. A direct tax scaled by mismatch achieves the
 same qualitative story (being active at the wrong time is costly) without touching a formula this
 session has already carefully tuned twice.
+
+## Milestone 22
+
+**`parentalCare` is modeled entirely inside one reproduction event, not as an ongoing per-fish
+guarding state — the same persistence-avoidance reasoning `territoriality` (Milestone 19) already
+established, applied again.** A literal "this fish is currently guarding its brood" state would
+need a new field surviving `FishPopulation`'s swap-remove and capacity growth, *and* both save/load
+DTOs (`WorldSnapshot.FishRecord`, `WorldSave.FishRecord`) — precisely the shape of change that
+produced a real bug once this session already (`wanderAngle` missing from `WorldSave`, caught only
+by `WorldSaveTest`'s continuation-equivalence check, Milestone 10). Two milestones in a row now
+have deliberately traded a more literal reading of their SPEC.md §5.3 entry for a design that
+avoids that specific, previously-realized risk — this project's memory of its own past bug is
+starting to visibly shape how new genes get scoped, not just what they do.
+
+**The offspring bonus and the parent's guarding cost are both computed once per reproduction
+event and reused consistently, rather than each independently re-deriving `parentalCare` from the
+parent's genome.** `parentalCareBonus`/`guardingCost` are local variables computed once at the top
+of each `reproduce()` iteration and referenced by both the `totalCost` calculation (what the parent
+pays) and the `fish.spawn(...)` call inside the clutch loop (what each offspring receives) — so a
+parent's investment and its cost are guaranteed to reflect the exact same `parentalCare` reading,
+never two different genome lookups that could in principle diverge if the method were restructured
+later.
+
+**No new RNG draws, no new spatial queries — the entire feature lives in arithmetic already
+computed on data `reproduce()` already had in hand.** Unlike several of this session's other
+additions (`aggression`'s attempt roll, `fleeDistance`/`huntingStyle`'s neighbor queries), this
+gene needed neither: `eggEnergy`, `clutchSize`, and the parent's own energy were already being read
+and spent in this exact function before `parentalCare` existed. This kept the change's blast radius
+to a handful of lines inside one existing method, and is reflected in the result — zero pre-existing
+tests needed fixing, the cleanest verification outcome of any gene added this session apart from
+`preySizePreference`/`preferredDepth`/`territoriality`/`huntingStyle`.

@@ -56,6 +56,7 @@ selection against them showed.
 | `territoriality` | behavior | `[0, 1]` | `0` | Extra repulsion against same-species neighbors within the existing `separationRadius` query (SPEC.md §5.3: "defends a home area" — read here as defending immediate personal space, not a remembered birth location). Defaults to `0` (no extra push beyond ordinary separation), the same "hasn't evolved this yet" pattern `schoolingCohesion`/`fleeDistance` use. | "Fights cost energy" (SPEC.md §5.3) — `territorialFightEnergyCost` is charged once per tick a same-species neighbor actually triggers the extra push; no intruder, no cost. |
 | `huntingStyle` | behavior | `[0, 1]` | `0` | Ambush (0) vs. pursuit (1) — a hunting-capable fish steers toward the nearest catchable candidate within `huntRadius` instead of only waiting for one to wander into range (SPEC.md §5.3). `attemptAttack`'s detection/catch rolls are unaffected. Defaults to `0` (pure ambush, the predation behavior every fish already had), the same zero-regression pattern `fleeDistance` uses. | "Ambush needs camouflage; pursuit needs speed" (SPEC.md §5.3) — not a direct tax: closing distance means covering ground, so it costs the same `movementCost` (speed² × mass) every fish already pays for moving at all. |
 | `activityCycle` | behavior | `[0, 1]` | `1.0` | Preferred light level — 0 nocturnal, 1 diurnal (SPEC.md §5.3, needs a day/night cycle: see `EventsConfig.dayNightEnabled`, Milestone 21). Compared each tick against `Environment.lightAt`. Defaults to `1.0`, exactly matching this sim's surface light with no day/night cycle active — the same "default matches the unmodified baseline" property `optimalTemperature` already has. | `activityCycleCostCoefficient × \|lightAt01 - activityCycle\|` (SPEC.md §5.3: "matches or mismatches sense genes") — grows with depth even at the default (light dims with depth like temperature drops), and further with an active day/night mismatch. |
+| `parentalCare` | behavior | `[0, 1]` | `0` | How much a parent invests in its brood at the reproduction event (SPEC.md §5.3: "guards eggs, raising survival") — each offspring gets `parentalCareEnergyBonusPerOffspring × parentalCare` extra starting energy on top of `eggEnergy`. Modeled at the reproduction event, not as an ongoing guarding state (see "What Milestone 22 added"). Defaults to `0` (no bonus, today's behavior unchanged). | "Parent can't feed while guarding" (SPEC.md §5.3) — a one-time `parentalCareGuardingCost × parentalCare` paid by the parent per reproduction event, on top of the ordinary `clutchSize × eggEnergy` cost. |
 
 ## Predation (SPEC.md §4.8, Milestone 6)
 
@@ -461,5 +462,29 @@ of being active at the wrong time rather than a literal rewire of the detection 
 default in every case, unlike this session's more recent zero-regression Behavior genes: light
 dims with depth exactly the way temperature drops with it, so a deep-water fish pays a small real
 cost even at `activityCycle`'s own default, before a day/night cycle is ever turned on.
+
+## What Milestone 22 added: parental care, modeled at birth rather than as a guarding state
+
+`parentalCare` closes SPEC.md §5.3 Behavior's "parental care" idea, but deliberately as a
+one-time investment at the reproduction event rather than an ongoing "this fish is currently
+guarding" behavior state. `FishSystem.reproduce()` already computes each offspring's starting
+energy from the parent's `eggEnergy` gene and charges the parent `clutchSize × eggEnergy` for it —
+`parentalCare` extends both numbers: offspring get `parentalCareEnergyBonusPerOffspring ×
+parentalCare` extra starting energy (a direct, measurable survival boost — more energy at birth is
+more ticks of basal metabolism survived before the first meal), and the parent pays an additional
+one-time `parentalCareGuardingCost × parentalCare` for the whole brood, standing in for "parent
+can't feed while guarding" without literally modeling a guarding period.
+
+A persistent per-fish "guarding" state (parallel to `wanderAngle`'s own per-tick persistence, or
+`territoriality`'s rejected "remembered home" idea) was considered and rejected for the same
+reason `territoriality` avoided one: it would have meant a new field threading through
+`FishPopulation`'s arrays *and* both save/load DTOs (`WorldSnapshot.FishRecord`,
+`WorldSave.FishRecord`) — the exact multi-site surface that already produced a real bug this
+session (`wanderAngle` missing from `WorldSave`, Milestone 10). Modeling the whole gene as a single
+reproduction-event transaction sidesteps that persistence risk entirely, the same tradeoff
+`territoriality` made by riding the existing separation query instead of tracking a home location.
+
+Defaults to `0` (no bonus, no extra cost — today's reproduction behavior exactly), the same
+zero-regression pattern `schoolingCohesion`/`fleeDistance` use.
 
 See `SPEC.md` §5.3 for the full long-term gene list this will keep drawing from.
