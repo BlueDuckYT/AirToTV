@@ -70,6 +70,8 @@ uniform across all fish.
 | `fish.lateralLineRadiusBonus` | double | `60.0` | World units of extra flee-detection radius per unit of `lateralLineSensitivity` (SPEC.md §5.3, Milestone 24), added onto `fleeDistance`. |
 | `fish.lateralLineUpkeepCoefficient` | double | `0.002` | Energy/tick upkeep per unit of `lateralLineSensitivity`, whether or not it detects anything this tick. |
 | `fish.fieldOfViewAcuityBonus` | double | `0.5` | Detection-range bonus a narrower `fieldOfView` receives, at `fieldOfView=0` (SPEC.md §5.3, Milestone 25): `effectiveRadius = baseRadius × (1 + this × (1 - fieldOfView))`. |
+| `fish.growthDurationTicks` | long | `0` | Ticks a fish spends "growing" before `growthRate`'s youth tax fades to `0` (SPEC.md §5.3, Milestone 26). `0` disables the mechanic entirely — this simulation has no actual size-over-time growth model to pair it with. |
+| `fish.growthCostCoefficient` | double | `0.05` | Energy/tick tax at age `0`, fading linearly to `0` as a fish finishes its `(growthDurationTicks / growthRate)` growth period. No-op while `growthDurationTicks` is `0`. |
 | `fish.temperaturePenaltyCoefficient` | double | `0.002` | Energy/tick per (degrees beyond `temperatureTolerance`)². See the `optimalTemperature`/`temperatureTolerance` genes, `docs/GENES.md`. |
 | `fish.temperatureToleranceCostCoefficient` | double | `0.0005` | Energy/tick per unit of `temperatureTolerance` — that gene's constant maintenance cost, charged even exactly at the optimum. |
 | `fish.minCarnivoryToHunt` | double | `0.1` | Fish with `dietPosition` below this never attempt to hunt (SPEC.md §4.8). |

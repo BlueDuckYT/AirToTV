@@ -254,6 +254,14 @@ public final class FishConfig {
     /** Detection-range bonus a narrower fieldOfView receives, at fieldOfView=0: effectiveRadius = baseRadius * (1 + this * (1 - fieldOfView)). */
     public double fieldOfViewAcuityBonus = 0.5;
 
+    // --- Growth rate (SPEC.md §5.3 Physiology, Milestone 26) ---
+
+    /** Ticks a fish spends "growing" (paying growthCostCoefficient) before growthRate's tax fades to 0. 0 disables the mechanic entirely (default — this simulation has no actual size-over-time growth model to pair it with; see GeneRegistry). */
+    public long growthDurationTicks = 0;
+
+    /** Energy/tick tax at age 0, fading linearly to 0 as a fish finishes its (growthDurationTicks / growthRate) growth period. No-op while growthDurationTicks is 0. */
+    public double growthCostCoefficient = 0.05;
+
     // --- Maturity age (SPEC.md §5.3 Reproduction, Milestone 12) ---
 
     /** The maturityAge gene's permanent metabolic tax = maturityAgeCostCoefficient / (maturityAge + maturityAgeCostFloor). */
@@ -311,6 +319,8 @@ public final class FishConfig {
         requireNonNegative("fish.lateralLineRadiusBonus", lateralLineRadiusBonus);
         requireNonNegative("fish.lateralLineUpkeepCoefficient", lateralLineUpkeepCoefficient);
         requireNonNegative("fish.fieldOfViewAcuityBonus", fieldOfViewAcuityBonus);
+        requireNonNegative("fish.growthDurationTicks", growthDurationTicks);
+        requireNonNegative("fish.growthCostCoefficient", growthCostCoefficient);
         requireNonNegative("fish.baseCatchChance", baseCatchChance);
         requireNonNegative("fish.jawStrengthCatchWeight", jawStrengthCatchWeight);
         requireNonNegative("fish.armorCatchWeight", armorCatchWeight);

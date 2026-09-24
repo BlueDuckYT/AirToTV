@@ -771,6 +771,17 @@ public final class FishSystem {
         double colorDiscrimination = genome.get(GeneRegistry.COLOR_DISCRIMINATION_INDEX);
         double colorDiscriminationCost = config.colorDiscriminationCostCoefficient * Math.max(0, colorDiscrimination - 1.0) * dt;
 
+        // Growth rate (SPEC.md §5.3 Physiology, Milestone 26): a fading "youth tax" derived from
+        // this fish's own age, not a literal size-over-time change (see GeneRegistry). Off by
+        // default (growthDurationTicks = 0), the same opt-in pattern the day/night cycle uses.
+        double growthCost = 0;
+        if (config.growthDurationTicks > 0) {
+            double growthRate = genome.get(GeneRegistry.GROWTH_RATE_INDEX);
+            double growthPeriodTicks = config.growthDurationTicks / growthRate;
+            double growthProgress = clamp01(fish.age(i) / growthPeriodTicks);
+            growthCost = config.growthCostCoefficient * (1 - growthProgress) * dt;
+        }
+
         // bodyLength's modeled upside (Milestone 4): a bigger mouth eats more per tick, scaled
         // the same way as basal metabolism (mass^0.75) so bodyLength's basal-cost-to-intake
         // *ratio* doesn't itself depend on size — the real tradeoff is that movement cost is
@@ -787,7 +798,7 @@ public final class FishSystem {
 
         double newEnergy = fish.energy(i) - movementCost - basalMetabolism - temperatureCost - predationUpkeep
             - maturityAgeCost - visionRangeCost - fatStorageCost - territorialFightCost - activityCycleCost
-            - colorDiscriminationCost - lateralLineUpkeep + eaten * plantDigestionEfficiency;
+            - colorDiscriminationCost - lateralLineUpkeep - growthCost + eaten * plantDigestionEfficiency;
         // Fat storage capacity's cap (SPEC.md §5.3: "survives famine"): whatever this fish can't
         // store is simply wasted, not returned to the environment — an overfull fish doesn't get a
         // second corpse-value credit for food it never actually digested.

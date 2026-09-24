@@ -60,6 +60,7 @@ selection against them showed.
 | `colorDiscrimination` | senses | `[0.5, 2]` | `1.0` | Multiplier on a predator's own sensitivity to `detectionChance`'s camouflage-contrast term only (SPEC.md §5.3: "see through camouflage") — the `preyColorPreference`/`preySizePreference` terms in that same formula are untouched. Defaults to `1.0` (neutral, reproduces today's contrast weighting exactly), the same shape `visionRange` uses. Only the predator-detection half of "see through camouflage, judge mate colors" is implemented. | Only the portion ABOVE the neutral default of `1.0` is taxed (`colorDiscriminationCostCoefficient × max(0, colorDiscrimination - 1.0)`, SPEC.md §5.3: "energy cost") — staying at or below the default costs nothing extra. |
 | `lateralLineSensitivity` | senses | `[0, 1]` | `0` | Extends the `fleeDistance` gene's own detection radius by `lateralLineRadiusBonus × this gene` (SPEC.md §5.3: "detect nearby movement in any light" — nothing about the bonus depends on `Environment.lightAt`). Only extends an already-evolved flee radius; has no effect while `fleeDistance` is at its own default of `0`. Defaults to `0`, so the two zero defaults compound to no effect, matching every other zero-default Behavior/Senses gene this session. | `lateralLineUpkeepCoefficient × this gene` (SPEC.md §5.3: "energy cost") — a constant per-tick tax, the same upkeep-regardless-of-use pattern `jawStrength`/`spines`/`toxicity` already use. |
 | `fieldOfView` | senses | `[0, 1]` | `1.0` | Fraction of a full circle a fish's `fleeDistance` threat-detection cone covers (SPEC.md §5.3: "wider awareness"), centered on its current heading (velocity direction, falling back to `wanderAngle` near-stationary). Only narrows `nearestThreat`'s candidates, not `nearestPrey`/`huntingStyle`'s. Defaults to `1.0` — a half-angle of exactly π, which can never exceed any angle difference, so the angular filter is a structural no-op at the default. | "Lower acuity/range at the edges" (SPEC.md §5.3) — not an energy tax: a narrower cone gets a detection-*range* bonus instead (`effectiveRadius × (1 + fieldOfViewAcuityBonus × (1 - fieldOfView))`), so wide awareness and long acuity are a genuine two-sided tradeoff, not both free. |
+| `growthRate` | physiology | `[0.5, 2]` | `1.0` | Speed multiplier on how quickly a fish finishes a fading "youth tax" derived from its own `age` (SPEC.md §5.3: "reach adult size faster") — not a literal size-over-time change (`bodyLength`/mass stay fixed at birth, a known simplification). Entirely opt-in: `fish.growthDurationTicks` defaults to `0`, making the whole mechanic a structural no-op. | "Higher energy demand while young" (SPEC.md §5.3) — `growthCostCoefficient` at age 0, fading linearly to `0` once age reaches `growthDurationTicks / growthRate`. Only active when `growthDurationTicks > 0`. |
 
 ## Predation (SPEC.md §4.8, Milestone 6)
 
@@ -168,6 +169,12 @@ something to loosen until it's green again.
   fish with the default `huntingStyle=0` still doesn't move toward prey — predation is purely
   opportunistic proximity + a detection/catch roll each tick for the whole population until some
   of it evolves pursuit. See "What Milestone 20 added" below.
+- **`growthRate` (Milestone 26) only affects a fading energy tax, not actual size.** A fish's
+  `bodyLength`/mass is still fixed at birth for its entire life — `growthRate` speeds up or slows
+  down how long a config-controlled "youth tax" applies, standing in for "reach adult size faster"
+  without implementing a real growth curve. Also entirely opt-in (`fish.growthDurationTicks`
+  defaults to `0`), so it's inert unless a world config explicitly enables it. See "What Milestone
+  26 added" below.
 - **Cannibalism penalty still uses raw genetic distance, not the `speciesId` a fish now actually
   carries.** Milestone 7 added a real species concept (`com.fishsim.sim.species`), but
   `resolveKill()` wasn't switched over to check `fish.speciesId(predator) == fish.speciesId(prey)`
@@ -557,5 +564,30 @@ the test. Second, one test's assertion direction was simply backwards: with the 
 drifting *toward* the threat (by construction, to give the range bonus something to prove), a
 correctly-fleeing fish ends up *farther* from an undetected baseline that keeps closing in freely,
 not closer — the initial assertion had the inequality flipped.
+
+## What Milestone 26 added: growth rate, without a growth model
+
+`growthRate` closes SPEC.md §5.3 Physiology's "growth rate" idea, but deliberately without
+building the growth model that a literal reading would need. `bodyLength`/mass are cached once at
+spawn in `FishPopulation` and read by movement cost, basal metabolism, eating rate, `maxPreyMass`,
+and predation eligibility — making a fish's size actually change over time would mean touching
+every one of those call sites, a far larger and riskier change than this gene's own scope
+justifies, especially for a gene whose SPEC.md §5.3 entry is one line among many.
+
+Instead, `growthRate` speeds up or slows down a fading "youth tax" derived from the fish's own
+`age` (already-tracked, already-persisted data — no new per-fish state, so no repeat of the
+`wanderAngle`/`WorldSave` persistence risk `territoriality` and `parentalCare` both avoided): a
+fixed `growthCostCoefficient` at age `0`, linearly fading to `0` once age reaches
+`growthDurationTicks / growthRate`. The benefit ("reach adult size faster") is represented as an
+opportunity cost — a fast-growing fish simply finishes paying the tax sooner — the same
+emergent-benefit framing `huntingStyle`'s cost and `preferredDepth`'s cost both use.
+
+Entirely opt-in: `fish.growthDurationTicks` defaults to `0`, the same "off by default" pattern
+`EventsConfig.seasonsEnabled`/`dayNightEnabled` already established for optional environmental
+mechanics (Milestones 10 and 21) — chosen here because charging every newly-spawned fish in every
+existing test a real tax at any default `growthRate` value would have meant re-verifying
+timing-sensitive assertions throughout the suite, for a gene whose other half (actual size change)
+isn't even implemented. Verified with `growthDurationTicks` explicitly set in dedicated tests, the
+same way `EventSchedulerTest` explicitly enables seasons/day-night to test them at all.
 
 See `SPEC.md` §5.3 for the full long-term gene list this will keep drawing from.

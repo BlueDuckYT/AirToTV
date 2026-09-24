@@ -537,6 +537,31 @@ public final class GeneRegistry {
             + "default (full awareness, no range bonus) costing nothing extra, only trading away "
             + "what a narrower fish could have had instead."));
 
+    // --- Milestone 26 (SPEC.md §5.3 Physiology: "Growth rate"). ---
+
+    public static final int GROWTH_RATE_INDEX = STANDARD.register(new GeneDef(
+        "growthRate", "Growth Rate", "physiology",
+        0.5f, 2f, 1f, 0.15f,
+        "Speed multiplier on how quickly a fish finishes its youth (SPEC.md §5.3: \"reach adult "
+            + "size faster\") — FishSystem.stepOneFish charges a fading youth tax "
+            + "(config.growthCostCoefficient at age 0, linearly down to 0 once age reaches "
+            + "config.growthDurationTicks / this gene) rather than literally changing this fish's "
+            + "mass over time. bodyLength/mass are fixed at birth in this codebase (see "
+            + "docs/GENES.md's known simplifications) — a real growth curve would mean touching "
+            + "FishPopulation's cached mass field and every call site that reads it (movement cost, "
+            + "basal metabolism, eating rate, maxPreyMass, predation eligibility), a far larger and "
+            + "riskier change than this gene's own scope justifies. The benefit ('reach adult size "
+            + "faster') is represented as an opportunity cost instead: a fast-growing fish (high "
+            + "growthRate) finishes paying the youth tax sooner, the same way finishing sooner would "
+            + "free up energy if size genuinely increased over that period. Entirely opt-in: "
+            + "config.growthDurationTicks defaults to 0, making the whole mechanic a structural "
+            + "no-op (division by a zero-length growth period is guarded, not merely avoided by "
+            + "luck) — the same 'off by default' pattern EventsConfig.seasonsEnabled/dayNightEnabled "
+            + "already use for optional environmental mechanics, chosen here because charging every "
+            + "newly-spawned fish in every existing test a real tax at any default growthRate value "
+            + "would have meant re-verifying timing-sensitive assertions throughout the suite for a "
+            + "gene whose other half (actual size change) isn't even implemented."));
+
     public GeneRegistry() {
     }
 }
