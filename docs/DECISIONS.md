@@ -1058,3 +1058,41 @@ mouth for `nearestThreat`; this fish's own `maxPreyMass` vs. every candidate's m
 marginal reduction in duplication — consistent with this project's general preference (see
 CLAUDE.md's guidance and this file's own restraint elsewhere) for three similar lines over a
 premature shared abstraction.
+
+## Milestone 21
+
+**A day/night cycle was built as real, working infrastructure (`EventScheduler`/`Environment`),
+not stubbed just enough to give `activityCycle` something to react to.** SPEC.md §5.3 says activity
+cycle explicitly "needs day/night cycle" — treating that as a real prerequisite rather than faking
+a static light gradient meant extending `EventScheduler`'s existing seasonal-modulation pattern
+(Milestone 10) with a third cyclic multiplier, and giving `Environment.lightAt` (which already
+existed as a NEURAL brain input, Milestone 9, but had never varied over time) a `globalLightMultiplier`
+field mirroring `globalTemperatureOffset`/`globalGrowthMultiplier` exactly. Disabled by default
+(`dayNightEnabled = false`), matching `seasonsEnabled`'s own precedent — a config that never
+mentions it behaves identically to before this feature existed, and the headless verification run
+(which doesn't enable it) sees no light variation from it, the same way it's never exercised
+seasons either.
+
+**`activityCycle` defaults to `1.0`, deliberately mirroring `optimalTemperature`'s "default equals
+the unmodified baseline exactly" property, not the more common zero-regression pattern this
+session's other recent Behavior genes use.** `fleeDistance`/`huntingStyle`/`schoolingCohesion` all
+default to a value that produces literally zero behavioral difference from before the gene existed,
+for every fish everywhere. `activityCycle` can't fully replicate that: light varies by depth even
+with no day/night cycle active (`lightAttenuationPerUnitDepth`), so *some* real mismatch is
+unavoidable for any fish not exactly at the surface, regardless of default. `1.0` was chosen
+specifically because it zeroes out the mismatch at `y=0` exactly — every population's spawn depth
+in this simulation's convention — the same choice `optimalTemperature`'s default (`15`, matching
+the default biome's own temperature at that same `y=0`) already made for an analogous depth-varying
+quantity back in Milestone 4. Confirmed by the full test suite passing unmodified: apparently no
+existing test's fish sits deep enough, or its assertions are loose enough, for the small residual
+depth-driven mismatch tax to matter.
+
+**The mismatch tax is a direct additive cost, not a rewire of `detectionChance`'s existing
+sense-gene formulas, even though SPEC.md §5.3 phrases the tradeoff as "matches or mismatches sense
+genes."** A literal reading would have meant `activityCycle` modulating `preyColorPreference`/
+`preySizePreference`'s contribution to detection chance depending on light level — but that
+would have meant three gene effects (`activityCycle`, plus the two existing preference genes)
+interacting in one formula simultaneously, each shift compounding the others' already-established
+behavior in ways nobody could verify in isolation. A direct tax scaled by mismatch achieves the
+same qualitative story (being active at the wrong time is costly) without touching a formula this
+session has already carefully tuned twice.

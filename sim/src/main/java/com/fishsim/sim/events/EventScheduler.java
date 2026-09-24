@@ -12,11 +12,12 @@ import java.util.List;
 
 /**
  * Applies environmental events every tick (SPEC.md §4.9, Milestone 10): seasons and gradual
- * climate shift as a combined temperature offset + food-growth multiplier layered onto {@link
- * Environment} (see its class doc), and scripted food booms/crashes/disasters from {@code
- * EventsConfig.scriptedEvents}. Deterministic — every input is the tick counter and config, never
- * {@code Rng} — so this never perturbs the simulation's one random stream (same reasoning
- * {@code SpeciesNamer}'s golden-ratio hue stepping already uses, SPEC.md §3.3).
+ * climate shift as a combined temperature offset + food-growth multiplier, a day/night cycle
+ * (Milestone 21) as a light multiplier, all layered onto {@link Environment} (see its class doc),
+ * and scripted food booms/crashes/disasters from {@code EventsConfig.scriptedEvents}.
+ * Deterministic — every input is the tick counter and config, never {@code Rng} — so this never
+ * perturbs the simulation's one random stream (same reasoning {@code SpeciesNamer}'s golden-ratio
+ * hue stepping already uses, SPEC.md §3.3).
  *
  * A disaster directly destroys fish/algae energy in its region rather than routing it to detritus
  * like an ordinary death does — that's the point of "wipes a region" (SPEC.md §4.9); it's a
@@ -31,11 +32,19 @@ public final class EventScheduler {
     public void apply(long tick, EventsConfig config, Environment environment, FishPopulation fish, AlgaeGrid algae) {
         double temperatureOffset = 0;
         double growthMultiplier = 1.0;
+        double lightMultiplier = 1.0;
 
         if (config.seasonsEnabled) {
             double phase = 2 * Math.PI * tick / (double) config.seasonPeriodTicks;
             temperatureOffset += Math.sin(phase) * config.seasonTemperatureAmplitude;
             growthMultiplier *= 1.0 + Math.sin(phase) * config.seasonGrowthAmplitude;
+        }
+
+        // Day/night cycle (SPEC.md §5.3: "activity cycle ... needs day/night cycle"), Milestone
+        // 21: same sin-based cyclic modulation as seasons above, just a much shorter period.
+        if (config.dayNightEnabled) {
+            double phase = 2 * Math.PI * tick / (double) config.dayNightPeriodTicks;
+            lightMultiplier *= 1.0 + Math.sin(phase) * config.dayNightLightAmplitude;
         }
 
         climateShiftAccumulated += config.climateShiftPerTick;
@@ -64,6 +73,7 @@ public final class EventScheduler {
 
         environment.setGlobalTemperatureOffset(temperatureOffset);
         environment.setGlobalGrowthMultiplier(growthMultiplier);
+        environment.setGlobalLightMultiplier(lightMultiplier);
     }
 
     private void triggerDisaster(long tick, ScriptedEventSpec spec, FishPopulation fish, AlgaeGrid algae) {

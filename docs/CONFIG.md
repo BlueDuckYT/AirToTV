@@ -63,6 +63,7 @@ uniform across all fish.
 | `fish.territorialPushWeight` | double | `150.0` | Extra repulsion strength (same units/formula as `separationWeight`) against same-species neighbors, scaled by the `territoriality` gene (SPEC.md §5.3, Milestone 19). |
 | `fish.territorialFightEnergyCost` | double | `0.2` | Energy cost charged once per tick a `territoriality > 0` fish actually has a same-species neighbor within `separationRadius`, scaled by the gene's own value. |
 | `fish.huntingPursuitWeight` | double | `40.0` | Steering weight for pursuing the nearest catchable candidate within `huntRadius` (SPEC.md §5.3, Milestone 20), scaled by the `huntingStyle` gene. |
+| `fish.activityCycleCostCoefficient` | double | `0.05` | Energy/tick tax per unit of mismatch between the `activityCycle` gene and the current light level at this fish's position (SPEC.md §5.3, Milestone 21). |
 | `fish.temperaturePenaltyCoefficient` | double | `0.002` | Energy/tick per (degrees beyond `temperatureTolerance`)². See the `optimalTemperature`/`temperatureTolerance` genes, `docs/GENES.md`. |
 | `fish.temperatureToleranceCostCoefficient` | double | `0.0005` | Energy/tick per unit of `temperatureTolerance` — that gene's constant maintenance cost, charged even exactly at the optimum. |
 | `fish.minCarnivoryToHunt` | double | `0.1` | Fish with `dietPosition` below this never attempt to hunt (SPEC.md §4.8). |
@@ -179,6 +180,9 @@ climate shift, and scripted events actually reach `Environment`/`AlgaeGrid`.
 | `events.seasonTemperatureAmplitude` | double | `5.0` | +/- degrees around each biome's own base temperature, at the seasonal cycle's peak. |
 | `events.seasonGrowthAmplitude` | double | `0.3` | +/- fraction around 1.0x food growth, at the seasonal cycle's peak. |
 | `events.climateShiftPerTick` | double | `0.0` | Degrees/tick, applied cumulatively for the whole run — gradual climate shift. `0` disables it. |
+| `events.dayNightEnabled` | boolean | `false` | Cyclic day/night light modulation (SPEC.md §5.3, Milestone 21). Disabled by default, same as `seasonsEnabled`. |
+| `events.dayNightPeriodTicks` | long | `900` | Ticks per full day/night cycle — much shorter than a season, since a "day" should repeat many times within one. |
+| `events.dayNightLightAmplitude` | double | `0.5` | +/- fraction around 1.0x light, at the day/night cycle's peak (noon) and trough (midnight). |
 | `events.scriptedEvents` | list of scripted event | `[]` | Food booms/crashes and disasters, each firing at its own `triggerTick`. See the sub-table below. |
 
 Each entry in `events.scriptedEvents`:

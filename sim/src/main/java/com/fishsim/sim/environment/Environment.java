@@ -8,13 +8,14 @@ import com.fishsim.sim.config.EnvironmentConfig;
  *
  * {@code y} is depth: 0 is shallow/surface, increasing y is deeper — see {@link EnvironmentConfig}.
  *
- * {@link #globalTemperatureOffset}/{@link #globalGrowthMultiplier} (Milestone 10) let {@code
- * com.fishsim.sim.events.EventScheduler} layer seasons, gradual climate shift, and scripted food
- * booms/crashes (SPEC.md §4.9) on top of every biome's own static values, without {@code
- * FishSystem}/{@code AlgaeGrid} needing to know events exist at all — they just keep calling
- * {@link #temperatureAt}/{@link #algaeGrowthMultiplierAt} exactly as before. Both default to the
- * neutral value (0 offset, 1.0x multiplier), so a config/test that never touches events sees
- * identical behavior to before these fields existed.
+ * {@link #globalTemperatureOffset}/{@link #globalGrowthMultiplier} (Milestone 10) and {@link
+ * #globalLightMultiplier} (Milestone 21) let {@code com.fishsim.sim.events.EventScheduler} layer
+ * seasons, gradual climate shift, a day/night cycle, and scripted food booms/crashes (SPEC.md
+ * §4.9) on top of every biome's own static values, without {@code FishSystem}/{@code AlgaeGrid}
+ * needing to know events exist at all — they just keep calling {@link #temperatureAt}/{@link
+ * #algaeGrowthMultiplierAt}/{@link #lightAt} exactly as before. All three default to the neutral
+ * value (0 offset, 1.0x multiplier), so a config/test that never touches events sees identical
+ * behavior to before these fields existed.
  */
 public final class Environment {
 
@@ -24,6 +25,7 @@ public final class Environment {
 
     private double globalTemperatureOffset = 0;
     private double globalGrowthMultiplier = 1.0;
+    private double globalLightMultiplier = 1.0;
 
     public Environment(BiomeMap biomeMap, BarrierSet barriers, EnvironmentConfig config) {
         this.biomeMap = biomeMap;
@@ -40,9 +42,9 @@ public final class Environment {
         return biomeAt(x, y).temperature - config.temperatureDropPerUnitDepth * y + globalTemperatureOffset;
     }
 
-    /** Exponential (Beer-Lambert-like) attenuation of the biome's base light with depth. */
+    /** Exponential (Beer-Lambert-like) attenuation of the biome's base light with depth, plus any active day/night cycle. */
     public double lightAt(double x, double y) {
-        return biomeAt(x, y).light * Math.exp(-config.lightAttenuationPerUnitDepth * y);
+        return biomeAt(x, y).light * Math.exp(-config.lightAttenuationPerUnitDepth * y) * globalLightMultiplier;
     }
 
     public double currentXAt(double x, double y) {
@@ -66,6 +68,11 @@ public final class Environment {
     /** {@code EventScheduler}-only (SPEC.md §4.9): the combined seasonal + scripted-event food growth multiplier for this tick. */
     public void setGlobalGrowthMultiplier(double multiplier) {
         this.globalGrowthMultiplier = multiplier;
+    }
+
+    /** {@code EventScheduler}-only (SPEC.md §4.9, Milestone 21): the day/night cycle's light multiplier for this tick. */
+    public void setGlobalLightMultiplier(double multiplier) {
+        this.globalLightMultiplier = multiplier;
     }
 
     public boolean blocksMovement(double x, double y) {

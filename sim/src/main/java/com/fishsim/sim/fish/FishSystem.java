@@ -716,6 +716,15 @@ public final class FishSystem {
         double territorialFightCost = territorialConflictThisTick
             ? config.territorialFightEnergyCost * territoriality * dt : 0;
 
+        // Activity cycle (SPEC.md §5.3 Behavior, Milestone 21): a tax scaled by how far this
+        // fish's preferred light level sits from the actual light here right now — see
+        // GeneRegistry for why the default (1.0) costs nothing at the surface with no day/night
+        // cycle, but grows with depth (light dims with depth, same as temperature) and with any
+        // active day/night mismatch.
+        double activityCycle = genome.get(GeneRegistry.ACTIVITY_CYCLE_INDEX);
+        double light01 = clamp01(environment.lightAt(newX, newY));
+        double activityCycleCost = config.activityCycleCostCoefficient * Math.abs(light01 - activityCycle) * dt;
+
         // bodyLength's modeled upside (Milestone 4): a bigger mouth eats more per tick, scaled
         // the same way as basal metabolism (mass^0.75) so bodyLength's basal-cost-to-intake
         // *ratio* doesn't itself depend on size — the real tradeoff is that movement cost is
@@ -731,7 +740,8 @@ public final class FishSystem {
         double plantDigestionEfficiency = config.digestionEfficiency * (1 - dietPosition);
 
         double newEnergy = fish.energy(i) - movementCost - basalMetabolism - temperatureCost - predationUpkeep
-            - maturityAgeCost - visionRangeCost - fatStorageCost - territorialFightCost + eaten * plantDigestionEfficiency;
+            - maturityAgeCost - visionRangeCost - fatStorageCost - territorialFightCost - activityCycleCost
+            + eaten * plantDigestionEfficiency;
         // Fat storage capacity's cap (SPEC.md §5.3: "survives famine"): whatever this fish can't
         // store is simply wasted, not returned to the environment — an overfull fish doesn't get a
         // second corpse-value credit for food it never actually digested.

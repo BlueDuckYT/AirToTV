@@ -55,6 +55,7 @@ selection against them showed.
 | `preferredDepth` | behavior | `[0, 1]` | `0.5` | Where this fish tends to stay, as a fraction of `worldHeight` (SPEC.md §4.9: `y=0` shallow, `y=worldHeight` deep). Steers toward it with a constant-magnitude pull (`preferredDepthWeight`, STEERING/HYBRID), alongside wander/seek-food/schooling. Defaults to `0.5` (mid-water), a genuine value like `preySizePreference`. | "Environment-dependent" (SPEC.md §5.3) — not a direct tax: a fixed depth preference is only as good as that depth's local temperature/food relative to this fish's own genes, an emergent opportunity cost from the existing environment gradient. |
 | `territoriality` | behavior | `[0, 1]` | `0` | Extra repulsion against same-species neighbors within the existing `separationRadius` query (SPEC.md §5.3: "defends a home area" — read here as defending immediate personal space, not a remembered birth location). Defaults to `0` (no extra push beyond ordinary separation), the same "hasn't evolved this yet" pattern `schoolingCohesion`/`fleeDistance` use. | "Fights cost energy" (SPEC.md §5.3) — `territorialFightEnergyCost` is charged once per tick a same-species neighbor actually triggers the extra push; no intruder, no cost. |
 | `huntingStyle` | behavior | `[0, 1]` | `0` | Ambush (0) vs. pursuit (1) — a hunting-capable fish steers toward the nearest catchable candidate within `huntRadius` instead of only waiting for one to wander into range (SPEC.md §5.3). `attemptAttack`'s detection/catch rolls are unaffected. Defaults to `0` (pure ambush, the predation behavior every fish already had), the same zero-regression pattern `fleeDistance` uses. | "Ambush needs camouflage; pursuit needs speed" (SPEC.md §5.3) — not a direct tax: closing distance means covering ground, so it costs the same `movementCost` (speed² × mass) every fish already pays for moving at all. |
+| `activityCycle` | behavior | `[0, 1]` | `1.0` | Preferred light level — 0 nocturnal, 1 diurnal (SPEC.md §5.3, needs a day/night cycle: see `EventsConfig.dayNightEnabled`, Milestone 21). Compared each tick against `Environment.lightAt`. Defaults to `1.0`, exactly matching this sim's surface light with no day/night cycle active — the same "default matches the unmodified baseline" property `optimalTemperature` already has. | `activityCycleCostCoefficient × \|lightAt01 - activityCycle\|` (SPEC.md §5.3: "matches or mismatches sense genes") — grows with depth even at the default (light dims with depth like temperature drops), and further with an active day/night mismatch. |
 
 ## Predation (SPEC.md §4.8, Milestone 6)
 
@@ -436,5 +437,29 @@ closing distance on prey means covering ground, so a pursuing fish simply pays t
 `movementCost` formula (speed² × mass) every fish already pays for moving at all — an emergent
 cost from existing physics, the same pattern `fleeDistance`'s and `preferredDepth`'s costs use,
 rather than a bolted-on coefficient.
+
+## What Milestone 21 added: a day/night cycle, and activity cycle
+
+SPEC.md §5.3 explicitly notes activity cycle "needs day/night cycle" — this milestone builds both.
+`EventScheduler` gained a third cyclic modulation alongside its existing seasons/climate-shift
+(Milestone 10): a sin-based light multiplier, same shape as the seasonal temperature/growth
+oscillation, just on a much shorter period (`dayNightPeriodTicks`, default 900 ticks vs. a
+season's 9000). `Environment.lightAt` — which already existed as a NEURAL-mode brain input but was
+otherwise static (only depth attenuation, no time variation) — now folds in a `globalLightMultiplier`
+the same way `temperatureAt`/`algaeGrowthMultiplierAt` already fold in their own global fields.
+Disabled by default (`dayNightEnabled = false`), the same opt-in pattern seasons already use, so a
+config that never mentions it sees identical behavior to before this field existed.
+
+`activityCycle` (a preferred light level, 0 nocturnal .. 1 diurnal) is compared every tick against
+the actual light level at the fish's position. Defaults to `1.0`, which exactly matches this
+simulation's surface light (`biome.light = 1.0`, no depth, no day/night cycle) — the same "default
+equals the unmodified baseline exactly" property `optimalTemperature` (default 15, matching the
+default biome's own temperature at y=0) established back in Milestone 4. The cost is a direct tax
+scaled by mismatch (SPEC.md §5.3: "matches or mismatches sense genes," read here as a general cost
+of being active at the wrong time rather than a literal rewire of the detection formulas
+`preyColorPreference`/`preySizePreference` already use) — deliberately *not* zero-cost at the
+default in every case, unlike this session's more recent zero-regression Behavior genes: light
+dims with depth exactly the way temperature drops with it, so a deep-water fish pays a small real
+cost even at `activityCycle`'s own default, before a day/night cycle is ever turned on.
 
 See `SPEC.md` §5.3 for the full long-term gene list this will keep drawing from.

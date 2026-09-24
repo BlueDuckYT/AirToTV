@@ -425,6 +425,29 @@ public final class GeneRegistry {
             + "metabolism pursuer closes distance faster — the gene doesn't require speed to pursue, "
             + "it's just that pursuing without it accomplishes comparatively little."));
 
+    // --- Milestone 21 (SPEC.md §5.3 Behavior: "Activity cycle"). ---
+
+    public static final int ACTIVITY_CYCLE_INDEX = STANDARD.register(new GeneDef(
+        "activityCycle", "Activity Cycle", "behavior",
+        0f, 1f, 1f, 0.15f,
+        "Preferred light level [0,1] — 0 favors darkness (nocturnal), 1 favors full brightness "
+            + "(diurnal), SPEC.md §5.3: \"diurnal vs nocturnal (needs day/night cycle)\". Compared "
+            + "every tick against Environment.lightAt(px,py) (clamped to [0,1]), which now actually "
+            + "varies over time when EventsConfig.dayNightEnabled is set (Milestone 21's own "
+            + "addition — a sin-based light multiplier in EventScheduler, the same shape seasons "
+            + "already use, just on a much shorter period) on top of its existing static depth "
+            + "attenuation. Defaults to 1.0, which exactly matches this simulation's light level at "
+            + "the surface (y=0) with day/night disabled — every fish's starting condition — so the "
+            + "default costs nothing there, the same 'default matches the unmodified baseline "
+            + "exactly' property optimalTemperature (default 15, matching the default biome's own "
+            + "temperature at y=0) already established back in Milestone 4. Cost (SPEC.md §5.3: "
+            + "\"matches or mismatches sense genes\" — read here as a general cost of activity at "
+            + "the wrong time, not a literal rewire of vision/detection formulas): "
+            + "activityCycleCostCoefficient * |lightAt01 - activityCycle| * dt, a small tax that "
+            + "grows with depth even at the gene's own default (light dims with depth the same way "
+            + "temperature drops with it) and grows further whenever a day/night cycle is active and "
+            + "this fish's schedule doesn't match the current light level."));
+
     public GeneRegistry() {
     }
 }

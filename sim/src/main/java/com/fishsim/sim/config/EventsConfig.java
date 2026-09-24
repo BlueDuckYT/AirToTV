@@ -26,6 +26,15 @@ public final class EventsConfig {
     /** Degrees/tick, applied cumulatively for the whole run — gradual climate shift. {@code 0} disables it. */
     public double climateShiftPerTick = 0.0;
 
+    /** Cyclic day/night light modulation (SPEC.md §5.3: "activity cycle ... needs day/night cycle"), Milestone 21. */
+    public boolean dayNightEnabled = false;
+
+    /** Ticks per full day/night cycle — much shorter than a season, since a "day" should repeat many times within one. */
+    public long dayNightPeriodTicks = 900;
+
+    /** +/- fraction around 1.0x light, at the day/night cycle's peak (noon) and trough (midnight). */
+    public double dayNightLightAmplitude = 0.5;
+
     /** Food booms/crashes and disasters, each firing at its own {@code triggerTick}. */
     public List<ScriptedEventSpec> scriptedEvents = new ArrayList<>();
 
@@ -38,6 +47,12 @@ public final class EventsConfig {
         }
         if (seasonGrowthAmplitude < 0) {
             throw new IllegalArgumentException("events.seasonGrowthAmplitude must not be negative");
+        }
+        if (dayNightPeriodTicks <= 0) {
+            throw new IllegalArgumentException("events.dayNightPeriodTicks must be positive, was " + dayNightPeriodTicks);
+        }
+        if (dayNightLightAmplitude < 0) {
+            throw new IllegalArgumentException("events.dayNightLightAmplitude must not be negative");
         }
         for (ScriptedEventSpec spec : scriptedEvents) {
             spec.validate();

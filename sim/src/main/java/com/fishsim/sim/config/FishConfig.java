@@ -223,6 +223,11 @@ public final class FishConfig {
     /** Steering weight for pursuing the nearest catchable candidate within huntRadius, scaled by the huntingStyle gene. */
     public double huntingPursuitWeight = 40.0;
 
+    // --- Activity cycle (SPEC.md §5.3 Behavior, Milestone 21) ---
+
+    /** Energy tax per tick per unit of mismatch between activityCycle and the current light level at this fish's position. */
+    public double activityCycleCostCoefficient = 0.05;
+
     // --- Maturity age (SPEC.md §5.3 Reproduction, Milestone 12) ---
 
     /** The maturityAge gene's permanent metabolic tax = maturityAgeCostCoefficient / (maturityAge + maturityAgeCostFloor). */
@@ -273,6 +278,7 @@ public final class FishConfig {
         requireNonNegative("fish.territorialPushWeight", territorialPushWeight);
         requireNonNegative("fish.territorialFightEnergyCost", territorialFightEnergyCost);
         requireNonNegative("fish.huntingPursuitWeight", huntingPursuitWeight);
+        requireNonNegative("fish.activityCycleCostCoefficient", activityCycleCostCoefficient);
         requireNonNegative("fish.baseCatchChance", baseCatchChance);
         requireNonNegative("fish.jawStrengthCatchWeight", jawStrengthCatchWeight);
         requireNonNegative("fish.armorCatchWeight", armorCatchWeight);
