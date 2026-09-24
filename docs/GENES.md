@@ -57,6 +57,7 @@ selection against them showed.
 | `huntingStyle` | behavior | `[0, 1]` | `0` | Ambush (0) vs. pursuit (1) — a hunting-capable fish steers toward the nearest catchable candidate within `huntRadius` instead of only waiting for one to wander into range (SPEC.md §5.3). `attemptAttack`'s detection/catch rolls are unaffected. Defaults to `0` (pure ambush, the predation behavior every fish already had), the same zero-regression pattern `fleeDistance` uses. | "Ambush needs camouflage; pursuit needs speed" (SPEC.md §5.3) — not a direct tax: closing distance means covering ground, so it costs the same `movementCost` (speed² × mass) every fish already pays for moving at all. |
 | `activityCycle` | behavior | `[0, 1]` | `1.0` | Preferred light level — 0 nocturnal, 1 diurnal (SPEC.md §5.3, needs a day/night cycle: see `EventsConfig.dayNightEnabled`, Milestone 21). Compared each tick against `Environment.lightAt`. Defaults to `1.0`, exactly matching this sim's surface light with no day/night cycle active — the same "default matches the unmodified baseline" property `optimalTemperature` already has. | `activityCycleCostCoefficient × \|lightAt01 - activityCycle\|` (SPEC.md §5.3: "matches or mismatches sense genes") — grows with depth even at the default (light dims with depth like temperature drops), and further with an active day/night mismatch. |
 | `parentalCare` | behavior | `[0, 1]` | `0` | How much a parent invests in its brood at the reproduction event (SPEC.md §5.3: "guards eggs, raising survival") — each offspring gets `parentalCareEnergyBonusPerOffspring × parentalCare` extra starting energy on top of `eggEnergy`. Modeled at the reproduction event, not as an ongoing guarding state (see "What Milestone 22 added"). Defaults to `0` (no bonus, today's behavior unchanged). | "Parent can't feed while guarding" (SPEC.md §5.3) — a one-time `parentalCareGuardingCost × parentalCare` paid by the parent per reproduction event, on top of the ordinary `clutchSize × eggEnergy` cost. |
+| `colorDiscrimination` | senses | `[0.5, 2]` | `1.0` | Multiplier on a predator's own sensitivity to `detectionChance`'s camouflage-contrast term only (SPEC.md §5.3: "see through camouflage") — the `preyColorPreference`/`preySizePreference` terms in that same formula are untouched. Defaults to `1.0` (neutral, reproduces today's contrast weighting exactly), the same shape `visionRange` uses. Only the predator-detection half of "see through camouflage, judge mate colors" is implemented. | Only the portion ABOVE the neutral default of `1.0` is taxed (`colorDiscriminationCostCoefficient × max(0, colorDiscrimination - 1.0)`, SPEC.md §5.3: "energy cost") — staying at or below the default costs nothing extra. |
 
 ## Predation (SPEC.md §4.8, Milestone 6)
 
@@ -486,5 +487,23 @@ reproduction-event transaction sidesteps that persistence risk entirely, the sam
 
 Defaults to `0` (no bonus, no extra cost — today's reproduction behavior exactly), the same
 zero-regression pattern `schoolingCohesion`/`fleeDistance` use.
+
+## What Milestone 23 added: color discrimination, scoped to one term only
+
+`colorDiscrimination` closes SPEC.md §5.3 Senses' "color discrimination" idea, implemented as a
+multiplier on `detectionChance`'s camouflage-contrast term specifically — not the whole formula.
+`detectionChance` had already grown two other additive terms this session (`preyColorPreference`,
+Milestone 6; `preySizePreference`, Milestone 17), and `docs/DECISIONS.md`'s Milestone 21 entry had
+already flagged the risk of a third gene interacting with that same formula as something to avoid
+without a real reason. Scoping this gene to only the `contrast` term it's actually about — "see
+through camouflage" is specifically a contrast-sensing claim, not a preference or size-judgment one
+— keeps the other two terms exactly as tuned, with no compounding to reason about.
+
+Defaults to `1.0` (neutral, reproduces today's contrast weighting exactly), the same one-sided-tax
+shape `visionRange` established for this category back in Milestone 13, verified against the full
+test suite (0 existing tests needed fixing). Only the predator-detection half of SPEC's "see
+through camouflage, judge mate colors" is implemented — the mate-judgment half is left out, the
+same kind of partial implementation `maturityAge` chose for "maturity age / size" (only the age
+half).
 
 See `SPEC.md` §5.3 for the full long-term gene list this will keep drawing from.

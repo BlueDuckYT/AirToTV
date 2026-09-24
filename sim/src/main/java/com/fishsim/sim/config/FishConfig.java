@@ -236,6 +236,11 @@ public final class FishConfig {
     /** One-time energy cost paid by the parent per reproduction event (not per offspring), scaled by the parentalCare gene. */
     public double parentalCareGuardingCost = 1.0;
 
+    // --- Color discrimination (SPEC.md §5.3 Senses, Milestone 23) ---
+
+    /** Energy tax per tick per unit of colorDiscrimination above its neutral default of 1.0. */
+    public double colorDiscriminationCostCoefficient = 0.1;
+
     // --- Maturity age (SPEC.md §5.3 Reproduction, Milestone 12) ---
 
     /** The maturityAge gene's permanent metabolic tax = maturityAgeCostCoefficient / (maturityAge + maturityAgeCostFloor). */
@@ -289,6 +294,7 @@ public final class FishConfig {
         requireNonNegative("fish.activityCycleCostCoefficient", activityCycleCostCoefficient);
         requireNonNegative("fish.parentalCareEnergyBonusPerOffspring", parentalCareEnergyBonusPerOffspring);
         requireNonNegative("fish.parentalCareGuardingCost", parentalCareGuardingCost);
+        requireNonNegative("fish.colorDiscriminationCostCoefficient", colorDiscriminationCostCoefficient);
         requireNonNegative("fish.baseCatchChance", baseCatchChance);
         requireNonNegative("fish.jawStrengthCatchWeight", jawStrengthCatchWeight);
         requireNonNegative("fish.armorCatchWeight", armorCatchWeight);

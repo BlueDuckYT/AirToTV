@@ -471,6 +471,29 @@ public final class GeneRegistry {
             + "guarding cost is the direct stand-in for that lost feeding time, paid once per "
             + "reproduction event rather than modeled as literally skipping food-seeking ticks."));
 
+    // --- Milestone 23 (SPEC.md §5.3 Senses: "Color discrimination"). ---
+
+    public static final int COLOR_DISCRIMINATION_INDEX = STANDARD.register(new GeneDef(
+        "colorDiscrimination", "Color Discrimination", "senses",
+        0.5f, 2f, 1f, 0.15f,
+        "Multiplier on how much a predator's camouflage-contrast detection term counts (SPEC.md "
+            + "§5.3: \"see through camouflage\") — FishSystem.detectionChance's contrastDetectionWeight "
+            + "* contrast term is scaled by this gene before being added in, alongside the existing "
+            + "preyColorPreference/preySizePreference terms that same formula already uses. A low "
+            + "value means a poorly-discriminating predator gets less benefit from a camouflage-"
+            + "breaking prey (barely notices the contrast that a sharper-eyed predator would catch "
+            + "immediately); a high value sharpens that same signal. Deliberately scoped to ONLY the "
+            + "contrast term, not the whole detectionChance formula (see docs/DECISIONS.md) — the "
+            + "preference/size-preference terms this session already tuned twice stay untouched. "
+            + "Defaults to 1.0 (neutral, reproduces today's contrast weighting exactly), the same "
+            + "one-sided-tax shape visionRange (Milestone 13) established for this category — "
+            + "verified against the full test suite. Only the predator-detection half of SPEC's "
+            + "'see through camouflage, judge mate colors' is implemented; the mate-judgment half is "
+            + "left for docs/GENES.md's known simplifications, the same partial-implementation choice "
+            + "maturityAge made for 'maturity age / size'. Cost (SPEC.md §5.3: \"energy cost\"): only "
+            + "the portion ABOVE the neutral default is taxed (colorDiscriminationCostCoefficient * "
+            + "max(0, colorDiscrimination - 1.0)) — staying at or below the default costs nothing."));
+
     public GeneRegistry() {
     }
 }

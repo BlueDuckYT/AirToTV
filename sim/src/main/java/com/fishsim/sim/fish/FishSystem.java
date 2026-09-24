@@ -350,6 +350,12 @@ public final class FishSystem {
         float backgroundHue = environment.biomeAt(fish.x(prey), fish.y(prey)).backgroundHue;
         double contrast = hueDistance(preyHue, backgroundHue); // 0 (blends in) .. 0.5 (max contrast)
 
+        // Color discrimination (SPEC.md §5.3 Senses, Milestone 23): scales ONLY this predator's
+        // own sensitivity to the contrast signal above — see GeneRegistry for why the other
+        // detectionChance terms (preference/size-preference) are deliberately left untouched.
+        float colorDiscrimination = fish.genome(predator).get(GeneRegistry.COLOR_DISCRIMINATION_INDEX);
+        contrast *= colorDiscrimination;
+
         float preference = fish.genome(predator).get(GeneRegistry.PREY_COLOR_PREFERENCE_INDEX);
         double preferenceMatch = 1.0 - hueDistance(preyHue, preference) / 0.5; // 1 (exact match) .. 0 (opposite)
 
@@ -733,6 +739,12 @@ public final class FishSystem {
         double light01 = clamp01(environment.lightAt(newX, newY));
         double activityCycleCost = config.activityCycleCostCoefficient * Math.abs(light01 - activityCycle) * dt;
 
+        // Color discrimination (SPEC.md §5.3 Senses, Milestone 23): same one-sided-tax shape as
+        // visionRange — only the portion above the neutral default costs anything, paid every tick
+        // regardless of whether this fish actually hunts this tick (the eyes still exist).
+        double colorDiscrimination = genome.get(GeneRegistry.COLOR_DISCRIMINATION_INDEX);
+        double colorDiscriminationCost = config.colorDiscriminationCostCoefficient * Math.max(0, colorDiscrimination - 1.0) * dt;
+
         // bodyLength's modeled upside (Milestone 4): a bigger mouth eats more per tick, scaled
         // the same way as basal metabolism (mass^0.75) so bodyLength's basal-cost-to-intake
         // *ratio* doesn't itself depend on size — the real tradeoff is that movement cost is
@@ -749,7 +761,7 @@ public final class FishSystem {
 
         double newEnergy = fish.energy(i) - movementCost - basalMetabolism - temperatureCost - predationUpkeep
             - maturityAgeCost - visionRangeCost - fatStorageCost - territorialFightCost - activityCycleCost
-            + eaten * plantDigestionEfficiency;
+            - colorDiscriminationCost + eaten * plantDigestionEfficiency;
         // Fat storage capacity's cap (SPEC.md §5.3: "survives famine"): whatever this fish can't
         // store is simply wasted, not returned to the environment — an overfull fish doesn't get a
         // second corpse-value credit for food it never actually digested.

@@ -1127,3 +1127,26 @@ and spent in this exact function before `parentalCare` existed. This kept the ch
 to a handful of lines inside one existing method, and is reflected in the result — zero pre-existing
 tests needed fixing, the cleanest verification outcome of any gene added this session apart from
 `preySizePreference`/`preferredDepth`/`territoriality`/`huntingStyle`.
+
+## Milestone 23
+
+**`colorDiscrimination` scales only `detectionChance`'s `contrast` term, not the formula's other
+two additive terms (`preyColorPreference`'s `preferenceMatch`, `preySizePreference`'s `sizeMatch`)
+or the formula as a whole.** This was flagged as a risk to actively avoid back in Milestone 21's
+entry, before this gene was even designed: "three gene effects touching the same formula instead
+of one gene touching a clearly separate concern." `colorDiscrimination` is exactly that separate
+concern — "see through camouflage" is specifically about the contrast signal, not about which hue
+or size a predator prefers — so multiplying only that one term in before the sum keeps the other
+two exactly as tuned in Milestones 6 and 17, with nothing new to verify about how they interact.
+
+**Verified with a many-trials win-rate measurement (40 seeds), not a single deterministic run —
+the first gene this session to need that pattern for its own test, though `WorldSelectionTest`
+already established it project-wide.** Every other detection-affecting gene this session
+(`preyColorPreference`'s existing tests, `preySizePreference`) could be verified with `baseDetectionChance`/
+`baseCatchChance` pushed to near-certain values, making the outcome deterministic enough for a
+single-seed assertion. `colorDiscrimination`'s whole effect is on a *probability* that's neither
+near 0 nor near 1 by design (a "sometimes notices, sometimes doesn't" camouflage scenario is the
+only setting where the gene does anything interesting) — genuinely probabilistic, so the test
+measures a catch rate across many seeds and asserts the higher-discrimination rate is greater,
+the same statistical-measurement approach `WorldSelectionTest` uses for evolutionary outcomes,
+applied here to a single formula instead of a multi-generation run.
