@@ -1,9 +1,10 @@
-# Fish Evolution Simulator
+# AirToTV
 
-Read SPEC.md before doing anything. It is the source of truth.
+Streams a Windows desktop and system audio to an Apple TV: FFmpeg captures and encodes to HLS,
+an in-memory HTTP server serves it, and pyatv tells the Apple TV to play the URL. See README.md.
 
-- Work one milestone at a time (SPEC.md §12). Stop and summarize when a milestone is done.
-- The sim module must never import LibGDX.
-- After each milestone: build, run tests, run a headless experiment, and report the results.
-- Commit at the end of each milestone.
-- Keep docs/ up to date, especially GENES.md.
+- Python 3.11+, package in `src/airtotv`, tests in `tests/` (`python -m pytest`).
+- Keep pure logic (FFmpeg command building, HLS store, audio pacing) free of hardware and
+  network dependencies so it stays unit-testable; import pyaudiowpatch and pyatv lazily
+  or only in `audio.py` / `appletv.py`.
+- Keep README.md's option table in sync with `cli.py`.

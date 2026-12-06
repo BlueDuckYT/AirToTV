@@ -1,7 +1,0 @@
-{
-  "tickRate": 60,
-  "worldWidth": 500.0,
-  "worldHeight": 250.0,
-  "seed": 123,
-  "maxTicksPerFrame": 5
-}
