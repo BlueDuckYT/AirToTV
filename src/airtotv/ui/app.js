@@ -198,9 +198,33 @@ function applyTheme(theme) {
   document.querySelectorAll(".logo img, .boot-logo").forEach((img) => (img.src = light ? "logo-light.png" : "logo.png"));
 }
 
+function applyRainbow(on) {
+  if (on) document.documentElement.dataset.rainbow = "";
+  else delete document.documentElement.dataset.rainbow;
+  spreadRainbow();
+}
+
+// Starts each panel part-way round the colour wheel by where it sits, so the colours sweep
+// across the window from left to right (a little downwards too) rather than all changing at once.
+function spreadRainbow() {
+  if (!("rainbow" in document.documentElement.dataset)) return;
+  const period = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--rgb-period")) || 14;
+  const spread = 0.8;  // how much of the colour wheel shows across the window at once
+  const span = innerWidth + innerHeight / 2;
+  document.querySelectorAll(".hud, .topbar, .backdrop").forEach((el) => {
+    const r = el.getBoundingClientRect();
+    const pos = (r.left + r.width / 2 + (r.top + r.height / 2) / 2) / span;
+    el.style.setProperty("--rgb-delay", `${(-(1 - pos) * spread * period).toFixed(2)}s`);
+  });
+}
+addEventListener("resize", spreadRainbow);
+
 function applyPrefs() {
   applyTheme(prefs.theme);
   $("lightOn").checked = prefs.theme === "light";
+  applyRainbow(!!prefs.rainbow);
+  $("rainbowOn").checked = !!prefs.rainbow;
+  $("rainbowRow").hidden = !prefs.rainbow_found;
   document.querySelectorAll(".seg").forEach((seg) => {
     const v = String(prefs[seg.dataset.pref]);
     seg.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.v === v));
@@ -246,7 +270,25 @@ function bindControls() {
   $("encoder").addEventListener("change", (e) => { prefs.encoder = e.target.value; queueSave(); });
   $("audioDevice").addEventListener("change", (e) => { prefs.audio_device = e.target.value || null; queueSave(); });
   $("audioOn").addEventListener("change", (e) => { prefs.audio = e.target.checked; updateOutputs(); queueSave(); });
-  $("lightOn").addEventListener("change", (e) => { prefs.theme = e.target.checked ? "light" : "dark"; applyTheme(prefs.theme); queueSave(); });
+  $("lightOn").addEventListener("change", (e) => { prefs.theme = e.target.checked ? "light" : "dark"; applyTheme(prefs.theme); spreadRainbow(); queueSave(); });
+  $("rainbowOn").addEventListener("change", (e) => { prefs.rainbow = e.target.checked; applyRainbow(prefs.rainbow); queueSave(); });
+  // The secret: five quick clicks on the logo turn rainbow mode on (or off), and the first time
+  // also reveals its switch under Interface.
+  let logoClicks = [];
+  document.querySelector(".logo").addEventListener("click", () => {
+    const now = Date.now();
+    logoClicks = [...logoClicks.filter((t) => now - t < 2000), now];
+    if (logoClicks.length < 5) return;
+    logoClicks = [];
+    const first = !prefs.rainbow_found;
+    prefs.rainbow_found = true;
+    prefs.rainbow = first || !prefs.rainbow;
+    applyRainbow(prefs.rainbow);
+    $("rainbowOn").checked = prefs.rainbow;
+    $("rainbowRow").hidden = false;
+    toast(first ? "Rainbow mode unlocked. Its switch is under Interface." : `Rainbow mode ${prefs.rainbow ? "on" : "off"}.`);
+    queueSave();
+  });
 
   $("scanBtn").addEventListener("click", () => api.scan());
   $("monRefresh").addEventListener("click", () => api.refresh_monitors());
@@ -491,7 +533,7 @@ function renderMonitors(force) {
   } else {
     if (!monitors.some((m) => m.index === prefs.monitor)) prefs.monitor = monitors[0].index;
     html = monitors.map((m) => `<button class="mon${m.index === prefs.monitor ? " on" : ""}" data-i="${m.index}">
-      <img src="${m.thumb}" alt=""><div class="ml"><b>DISPLAY ${m.index + 1}</b><span>${m.width}×${m.height}</span></div></button>`).join("");
+      <span class="mon-pic"><img src="${m.thumb}" alt=""></span><div class="ml"><b>DISPLAY ${m.index + 1}</b><span>${m.width}×${m.height}</span></div></button>`).join("");
   }
   if (force) keys.monitors = null;
   setHTML(box, "monitors", html);

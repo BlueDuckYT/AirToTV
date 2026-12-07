@@ -316,6 +316,7 @@ select option { background: var(--navy); color: var(--text); }
 .monitors { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .monitors .empty { grid-column: 1 / -1; }
 .mon { position: relative; padding: 0; border: 1px solid var(--line); background: var(--navy); overflow: hidden; text-align: left; transition: border-color .2s, box-shadow .2s; }
+.mon-pic { display: block; }
 .mon img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; filter: saturate(.75) brightness(.8); transition: filter .2s; }
 .mon:hover img { filter: none; }
 .mon .ml { display: flex; justify-content: space-between; padding: 5px 7px; font: 10px var(--mono); color: var(--muted); background: rgba(8, 17, 39, .85); }
@@ -462,6 +463,39 @@ select option { background: var(--navy); color: var(--text); }
 [data-theme="light"] .toast { background: rgba(255, 255, 255, .97); box-shadow: 0 10px 30px rgba(47, 85, 200, .2); }
 [data-theme="light"] .boot { background: radial-gradient(circle at 50% 40%, rgba(116, 185, 242, .35), transparent 60%) var(--void); }
 [data-theme="light"] ::-webkit-scrollbar-thumb { background: rgba(47, 85, 200, .22); }
+
+/* ---------- rainbow mode (Interface › Rainbow) ----------
+   Every panel turns its colours slowly round the colour wheel. app.js gives each one a
+   head start by where it sits (--rgb-delay), so a soft rainbow sweeps left to right across
+   the screen instead of the whole window flashing one colour. Works on either theme. */
+:root { --rgb-period: 14s; --rgb-boost: 1.35; }
+[data-theme="light"] { --rgb-boost: 1.2; }
+@keyframes rgb {
+  from { filter: hue-rotate(0deg) saturate(var(--rgb-boost)); }
+  to { filter: hue-rotate(360deg) saturate(var(--rgb-boost)); }
+}
+/* Undoes the panel's turn (in reverse order), so pictures of real screens keep their colours. */
+@keyframes rgb-undo {
+  from { filter: saturate(calc(1 / var(--rgb-boost))) hue-rotate(0deg); }
+  to { filter: saturate(calc(1 / var(--rgb-boost))) hue-rotate(-360deg); }
+}
+[data-rainbow] .hud, [data-rainbow] .topbar, [data-rainbow] .backdrop, [data-rainbow] .toast {
+  animation: rgb var(--rgb-period) linear var(--rgb-delay, 0s) infinite;
+}
+[data-rainbow] .mon-pic { animation: rgb-undo var(--rgb-period) linear var(--rgb-delay, 0s) infinite; }
+/* A rainbow line under the top bar, flowing the same way as the sweep. */
+[data-rainbow] .topbar { position: relative; border-bottom-color: transparent; }
+[data-rainbow] .topbar::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px;
+  background: linear-gradient(90deg, #ff5a7a, #ffb35a, #f6e05a, #5ae08a, #5ac8ff, #7a6cff, #e05aff, #ff5a7a) 0 0 / 50% 100% repeat-x;
+  box-shadow: 0 0 12px rgba(122, 108, 255, .6); animation: rgbFlow 4s linear infinite; }
+@keyframes rgbFlow { to { background-position: 100% 0; } }
+/* A spinning colour halo behind the big button. */
+[data-rainbow] .reactor { isolation: isolate; }
+[data-rainbow] .reactor::before { content: ""; position: absolute; inset: 10%; z-index: -1; border-radius: 50%;
+  background: conic-gradient(#ff5a7a, #ffb35a, #f6e05a, #5ae08a, #5ac8ff, #7a6cff, #e05aff, #ff5a7a);
+  filter: blur(34px); opacity: .32; animation: spin 7s linear infinite; }
+[data-rainbow] .reactor[data-mode="live"]::before { opacity: .5; animation-duration: 3.5s; }
+[data-theme="light"][data-rainbow] .reactor::before { opacity: .4; }
 
 @media (max-width: 1180px) {
   .layout { grid-template-columns: 270px minmax(0, 1fr) 300px; }

@@ -25,6 +25,8 @@ DEFAULTS: dict = {
     "volume": 50,
     "start_offset": 2.0,
     "theme": "dark",  # the app's look: "dark" or "light"
+    "rainbow": False,  # colours cycling round the rainbow (Interface > Rainbow)
+    "rainbow_found": False,  # the Rainbow switch shows once found: click the logo 5 times
 }
 
 

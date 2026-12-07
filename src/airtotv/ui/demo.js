@@ -1,6 +1,6 @@
 "use strict";
 /* Fake backend for designing the UI in a normal browser: open index.html?demo
-   (add &theme=light for the light look, &ready to skip the boot screen, &live to jump straight to a live stream, &pair for the PIN dialog, &fire for the Fire TV dialog). */
+   (add &theme=light for the light look, &rainbow for rainbow mode, &ready to skip the boot screen, &live to jump straight to a live stream, &pair for the PIN dialog, &fire for the Fire TV dialog). */
 (() => {
   const q = new URLSearchParams(location.search);
   const t0 = Date.now();
@@ -10,7 +10,7 @@
   const log = (text, level = "info") => logs.push({ seq: ++seq, level, text, t: Date.now() / 1000 });
   let prefs = { device: "airplay:AA:01", via: {}, monitor: 0, resolution: "1920x1080", fps: 30, bitrate_mbps: 8, encoder: "auto",
     audio: true, audio_device: null, volume: 50, audio_offset_ms: 0, start_offset: 2.0,
-    theme: q.get("theme") === "light" ? "light" : "dark" };
+    theme: q.get("theme") === "light" ? "light" : "dark", rainbow: q.has("rainbow"), rainbow_found: q.has("rainbow") };
   const P = { airplay: "AirPlay", cast: "Chromecast", roku: "Roku", firetv: "Fire TV (ADB)", dlna: "DLNA" };
   const FIRE_NOTE = "On the Fire TV: Settings › My Fire TV › Developer options › ADB debugging: ON. Install VLC from the Appstore to play the stream.";
   const dev = (id, name, kind, kind_label, model, address, protos, tv = true) => ({
