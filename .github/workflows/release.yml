@@ -3,6 +3,9 @@
 #
 #   git tag v0.2.0 && git push origin v0.2.0
 #
+# or on the website: Releases > Draft a new release > new tag v0.2.0 > Publish, with no file;
+# the installer is added to that release a few minutes later.
+#
 # The tag must match __version__ in src/airtotv/__init__.py. The installer is attached as
 # AirToTV-Setup.exe in every release, so this link always downloads the newest one:
 #   https://github.com/BlueDuckYT/AirToTV/releases/latest/download/AirToTV-Setup.exe
@@ -75,4 +78,13 @@ jobs:
 
           SHA-256: ``$env:SHA256``
           "@
-          gh release create "${{ github.ref_name }}" dist\AirToTV-Setup.exe --title "AirToTV $env:VERSION" --notes $notes
+          # A release made on the website (Draft a new release, new tag) is filled in rather
+          # than duplicated.
+          gh release view "${{ github.ref_name }}" *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload "${{ github.ref_name }}" dist\AirToTV-Setup.exe --clobber
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            gh release edit "${{ github.ref_name }}" --draft=false --prerelease=false --latest
+          } else {
+            gh release create "${{ github.ref_name }}" dist\AirToTV-Setup.exe --title "AirToTV $env:VERSION" --notes $notes
+          }
