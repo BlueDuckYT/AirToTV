@@ -80,7 +80,7 @@ If Windows lists your home Wi-Fi as a **Public** network, either switch it to Pr
 .\.venv\Scripts\airtotv gui
 ```
 
-opens the desktop app: pick a TV and a display, adjust quality and audio, and press **ENGAGE**. Devices that need pairing show a **PAIR** button. The app remembers your settings in `%APPDATA%\AirToTV\settings.json`.
+opens the desktop app: pick a TV and a display, adjust quality and audio, and press **ENGAGE**. Devices that need pairing show a **PAIR** button. **Interface → Light mode** switches the app to a light look. The app remembers your settings in `%APPDATA%\AirToTV\settings.json`.
 
 ## Command line
 
@@ -110,7 +110,7 @@ Start streaming. Press Ctrl+C to stop:
 |---|---|---|
 | `--device NAME` | the only TV found | TV name or IP address |
 | `--via PROTOCOL` | best available | `airplay`, `cast`, `roku`, `firetv` or `dlna` |
-| `--monitor N` | `0` | Which monitor to capture (0 = primary) |
+| `--monitor N` | `0` | Which monitor to capture, counted across all graphics cards (0 = the first, usually the primary) |
 | `--resolution WxH` | `1920x1080` | Output size. The picture is scaled to fit, with black bars if the shape differs |
 | `--fps N` | `30` | Frame rate. 60 works on a wired network and a GPU encoder |
 | `--bitrate` | `8M` | Video bitrate. Lower it (e.g. `5M`) on Wi-Fi if playback stutters |
@@ -162,7 +162,7 @@ produces `dist\AirToTV-Setup-<version>.exe`: one download that installs the app 
 
 The installer installs for the current user without an administrator prompt; choosing "all users" also adds a firewall rule for port 7890. It's unsigned, so Windows SmartScreen warns about it until it's signed with a code-signing certificate or gains reputation.
 
-Open `src/airtotv/ui/index.html?demo` through any local web server to work on the app's interface with a fake backend (`&ready` skips the boot screen; `&live`, `&pair` and `&fire` jump to those states). `.venv\Scripts\python scripts\screenshots.py` renders the showcase pictures in `docs/screenshots` from it with headless Microsoft Edge: the bare screenshots, the same in a window frame (`framed/`) and a 1920x1080 banner (`airtotv-hero.png`, laid out in `scripts/showcase.html`). The app icon is drawn in `packaging/icon.svg`; `scripts\make_icon.py` turns it into `src/airtotv/ui/logo.ico` and a 512 px PNG in `docs/icons` (the other SVGs there are the variants it was picked from).
+Open `src/airtotv/ui/index.html?demo` through any local web server to work on the app's interface with a fake backend (`&theme=light` shows the light look, `&ready` skips the boot screen; `&live`, `&pair` and `&fire` jump to those states). `.venv\Scripts\python scripts\screenshots.py` renders the showcase pictures in `docs/screenshots` from it with headless Microsoft Edge: the bare screenshots, the same in a window frame (`framed/`) and a 1920x1080 banner (`airtotv-hero.png`, laid out in `scripts/showcase.html`). The app icon is drawn in `packaging/icon.svg`; `scripts\make_icon.py` turns it into `src/airtotv/ui/logo.ico` and a 512 px PNG in `docs/icons`, and renders the light mode's logo from `packaging/icon-light.svg` (the other SVGs there are the variants it was picked from).
 
 | File | What's in it |
 |---|---|

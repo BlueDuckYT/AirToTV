@@ -23,7 +23,7 @@ hidden = (
     + collect_submodules("pychromecast")
     + collect_submodules("adb_shell")
 )
-ui_files = [(os.path.join(PKG, "ui", n), "airtotv/ui") for n in ("index.html", "app.css", "app.js", "logo.png", "logo.ico")]
+ui_files = [(os.path.join(PKG, "ui", n), "airtotv/ui") for n in ("index.html", "app.css", "app.js", "logo.png", "logo-light.png", "logo.ico")]
 datas = ui_files + copy_metadata("pyatv")  # demo.js stays out: it's only for designing the UI in a browser
 excludes = ["tkinter", "pytest", "_pytest", "IPython", "matplotlib", "numpy", "PIL"]
 

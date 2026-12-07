@@ -3,7 +3,8 @@
     .venv\\Scripts\\python scripts\\make_icon.py
 
 Writes src/airtotv/ui/logo.ico (16 to 256 px; used for the window, the .exe files and the
-installer), src/airtotv/ui/logo.png (the logo in the app's header and boot screen) and
+installer), src/airtotv/ui/logo.png (the logo in the app's header and boot screen),
+src/airtotv/ui/logo-light.png (the same in light mode, from packaging/icon-light.svg) and
 docs/icons/airtotv-icon-512.png (for the website). Each size is rendered
 straight from the SVG by headless Microsoft Edge, so small sizes stay sharp.
 """
@@ -21,8 +22,10 @@ import aiohttp
 from screenshots import EDGE, ROOT, cdp, free_port
 
 SVG = ROOT / "packaging" / "icon.svg"
+LIGHT_SVG = ROOT / "packaging" / "icon-light.svg"
 ICO = ROOT / "src" / "airtotv" / "ui" / "logo.ico"
 UI_PNG = ROOT / "src" / "airtotv" / "ui" / "logo.png"
+UI_LIGHT_PNG = ROOT / "src" / "airtotv" / "ui" / "logo-light.png"
 PNG = ROOT / "docs" / "icons" / "airtotv-icon-512.png"
 ICO_SIZES = [16, 20, 24, 32, 40, 48, 64, 128, 256]
 
@@ -41,7 +44,7 @@ def build_ico(images: dict[int, bytes]) -> bytes:
     return header + entries + data
 
 
-async def render(sizes: list[int]) -> dict[int, bytes]:
+async def render(sizes: list[int], svg=SVG) -> dict[int, bytes]:
     port = free_port()
     edge = subprocess.Popen(
         [str(EDGE), "--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run",
@@ -66,7 +69,7 @@ async def render(sizes: list[int]) -> dict[int, bytes]:
                 for size in sizes:
                     await cdp(ws, method="Emulation.setDeviceMetricsOverride",
                               params={"width": size, "height": size, "deviceScaleFactor": 1, "mobile": False})
-                    await cdp(ws, method="Page.navigate", params={"url": SVG.as_uri()})
+                    await cdp(ws, method="Page.navigate", params={"url": svg.as_uri()})
                     await asyncio.sleep(0.4)
                     shot = await cdp(ws, method="Page.captureScreenshot", params={"format": "png"})
                     out[size] = base64.b64decode(shot["data"])
@@ -80,9 +83,11 @@ def main() -> None:
     PNG.parent.mkdir(parents=True, exist_ok=True)
     PNG.write_bytes(images.pop(512))
     UI_PNG.write_bytes(images[256])
+    UI_LIGHT_PNG.write_bytes(asyncio.run(render([256], LIGHT_SVG))[256])
     ICO.write_bytes(build_ico(images))
     print(f"{ICO.relative_to(ROOT)} ({', '.join(map(str, ICO_SIZES))} px)")
     print(UI_PNG.relative_to(ROOT))
+    print(UI_LIGHT_PNG.relative_to(ROOT))
     print(PNG.relative_to(ROOT))
 
 

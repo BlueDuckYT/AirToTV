@@ -13,16 +13,29 @@ def _value(cmd, flag):
 def test_ddagrab_nvenc_with_audio():
     s = StreamSettings(fps=60, monitor=1, audio_offset_ms=-120)
     cmd = build_command("ffmpeg", s, "nvenc", "ddagrab", AudioFormat(48000, 2), BASE)
-    assert "ddagrab=output_idx=1:framerate=60" in _value(cmd, "-i")
+    graph = _value(cmd, "-filter_complex")
+    assert graph.startswith("ddagrab=output_idx=1:framerate=60")
+    assert graph.endswith("format=nv12[v]")  # the fitting filters share the graph: no -vf
+    assert "-vf" not in cmd
+    devices = [cmd[i + 1] for i, a in enumerate(cmd) if a == "-init_hw_device"]
+    assert devices == ["d3d11va=spare:0", "d3d11va=dda:0"]  # two, so the encoder gets neither
+    assert _value(cmd, "-filter_hw_device") == "dda"
     assert _value(cmd, "-c:v") == "h264_nvenc"
     assert _value(cmd, "-g") == "60"
     assert _value(cmd, "-itsoffset") == "-0.120"
     assert cmd[cmd.index("pipe:0") - 1] == "-i"
-    assert "1:a:0" in cmd
+    assert _value(cmd, "-map") == "[v]"
+    assert "0:a:0" in cmd  # the audio pipe is the only input
     assert _value(cmd, "-hls_segment_filename") == f"{BASE}/seg%06d.ts"
     assert cmd[-1] == f"{BASE}/index.m3u8"
-    assert "format=nv12" in _value(cmd, "-vf")
     assert "-af" not in cmd  # full volume needs no filter
+
+
+def test_ddagrab_monitor_on_second_graphics_card():
+    s = StreamSettings(monitor=1, monitor_location=(1, 0))
+    cmd = build_command("ffmpeg", s, "nvenc", "ddagrab", None, BASE)
+    assert "d3d11va=dda:1" in cmd
+    assert _value(cmd, "-filter_complex").startswith("ddagrab=output_idx=0:")
 
 
 def test_audio_volume_filter_and_validation():

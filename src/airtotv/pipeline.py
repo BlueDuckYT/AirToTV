@@ -36,6 +36,8 @@ class CapturePipeline:
         self.encoder = ff.pick_encoder(self.ffmpeg_path, s.encoder)
         if self.capture == "gdigrab" and s.monitor != 0:
             log.warning("gdigrab captures the whole desktop; --monitor is ignored.")
+        if self.capture == "ddagrab" and s.monitor_location is None:
+            s.monitor_location = ff.locate_monitor(self.ffmpeg_path, s.monitor)
         log.info("Video: %s capture, %s encoder, %dx%d @ %d fps, %s",
                  self.capture, self.encoder, s.width, s.height, s.fps, s.video_bitrate)
 

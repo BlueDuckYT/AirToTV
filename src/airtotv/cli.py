@@ -15,7 +15,7 @@ PROTOCOL_CHOICES = ("airplay", "cast", "roku", "firetv", "dlna")
 
 def _add_stream_options(p: argparse.ArgumentParser) -> None:
     g = p.add_argument_group("video")
-    g.add_argument("--monitor", type=int, default=0, help="monitor index to capture, 0 = primary (default 0)")
+    g.add_argument("--monitor", type=int, default=0, help="monitor to capture, counted across all graphics cards; 0 = the first, usually the primary (default 0)")
     g.add_argument("--fps", type=int, default=30, help="frames per second (default 30)")
     g.add_argument("--resolution", default="1920x1080", help="output size, e.g. 1280x720 (default 1920x1080)")
     g.add_argument("--bitrate", default="8M", help="video bitrate, e.g. 6M (default 8M)")

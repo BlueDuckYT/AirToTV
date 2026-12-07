@@ -180,29 +180,40 @@ def build_command(
         # key=value stats once a second on stdout (fps, dropped frames, speed...).
         cmd += ["-progress", "pipe:1", "-stats_period", "1"]
 
+    pix_fmt = "yuv420p" if encoder == "x264" else "nv12"
+    w, h = s.width, s.height
+    fit = (
+        f"scale={w}:{h}:force_original_aspect_ratio=decrease:flags=bicubic,"
+        f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,format={pix_fmt}"
+    )
+
     if capture == "ddagrab":
-        source = f"ddagrab=output_idx={s.monitor}:framerate={s.fps}:draw_mouse=1,hwdownload,format=bgra"
-        cmd += ["-f", "lavfi", "-i", source]
+        # ddagrab only sees the monitors of the graphics card it runs on, so it gets the
+        # monitor's own card. It has to be a -filter_complex graph: a lavfi input ignores
+        # -filter_hw_device, and the fitting filters then join the same graph.
+        adapter, output = s.monitor_location or (0, s.monitor)
+        # FFmpeg also hands a lone D3D11 device to the encoder, and NVENC or AMF refuse one on
+        # the other card (the capture card isn't always the encoding card). With two devices of
+        # a kind it hands over neither, so the encoder opens its own as it does without ddagrab.
+        cmd += ["-init_hw_device", f"d3d11va=spare:{adapter}"]
+        cmd += _ddagrab_args(adapter, output, s.fps, fit, draw_mouse=True)
+        video, audio_input = "[v]", 0
     else:
         cmd += ["-f", "gdigrab", "-framerate", str(s.fps), "-draw_mouse", "1", "-i", "desktop"]
+        video, audio_input = "0:v:0", 1
 
     if audio:
         if s.audio_offset_ms:
             cmd += ["-itsoffset", f"{s.audio_offset_ms / 1000:.3f}"]
         cmd += ["-f", "s16le", "-ar", str(audio.sample_rate), "-ac", str(audio.channels), "-i", "pipe:0"]
 
-    cmd += ["-map", "0:v:0"]
+    cmd += ["-map", video]
     if audio:
-        cmd += ["-map", "1:a:0"]
+        cmd += ["-map", f"{audio_input}:a:0"]
 
-    pix_fmt = "yuv420p" if encoder == "x264" else "nv12"
-    w, h = s.width, s.height
-    cmd += [
-        "-vf",
-        f"scale={w}:{h}:force_original_aspect_ratio=decrease:flags=bicubic,"
-        f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,format={pix_fmt}",
-        "-r", str(s.fps),
-    ]
+    if capture != "ddagrab":
+        cmd += ["-vf", fit]
+    cmd += ["-r", str(s.fps)]
 
     gop = s.fps * s.segment_seconds
     cmd += encoder_args(encoder, s.video_bitrate)
@@ -225,35 +236,89 @@ def build_command(
     return cmd
 
 
+def _ddagrab_args(adapter: int, output: int, fps: int, filters: str, draw_mouse: bool) -> list[str]:
+    """Capture one monitor with ddagrab, on the graphics adapter it is connected to."""
+    graph = (
+        f"ddagrab=output_idx={output}:framerate={fps}:draw_mouse={int(draw_mouse)},"
+        f"hwdownload,format=bgra,{filters}[v]"
+    )
+    return ["-init_hw_device", f"d3d11va=dda:{adapter}", "-filter_hw_device", "dda", "-filter_complex", graph]
+
+
 @dataclass
 class Monitor:
-    index: int
+    index: int  # the number shown to the user, counted across every graphics card
     width: int
     height: int
     thumbnail_png: bytes
+    adapter: int = 0  # the graphics card (DXGI adapter) the monitor is connected to
+    output: int = 0  # the monitor's number on that card
+
+    @property
+    def location(self) -> tuple[int, int]:
+        return self.adapter, self.output
 
 
-def probe_monitors(ffmpeg: str, limit: int = 8, thumb_width: int = 480) -> list[Monitor]:
-    """Grab one frame from each monitor, in the order ddagrab numbers them."""
+@dataclass(frozen=True)
+class GrabResult:
+    adapter_found: bool  # FFmpeg found a graphics card with that number
+    ok: bool  # and captured a frame from the monitor
+    width: int = 0
+    height: int = 0
+
+
+def parse_grab(returncode: int, stdout: bytes, stderr: bytes) -> GrabResult:
+    """Read what one probing run of FFmpeg (at -loglevel verbose) found.
+
+    Asked for a graphics card that doesn't exist, FFmpeg quietly uses the default one, so
+    a card is only real when FFmpeg says which device it is using.
+    """
+    found = b"Using device" in stderr
+    size = re.search(rb"Opened dxgi output \d+ with dimensions (\d+)x(\d+)", stderr)
+    width, height = (int(size.group(1)), int(size.group(2))) if size else (0, 0)
+    return GrabResult(found, found and returncode == 0 and bool(stdout), width, height)
+
+
+MAX_ADAPTERS = 8
+
+
+def probe_monitors(ffmpeg: str, limit: int = 8, thumb_width: int = 480, stop_after: int | None = None) -> list[Monitor]:
+    """Grab one frame from each monitor of each graphics card.
+
+    A PC with two cards (say an NVIDIA card and the processor's own graphics) can have
+    monitors on both, and ddagrab only sees the card it runs on. Cards are tried in DXGI
+    order, so the first card's monitors keep the numbers ddagrab gives them.
+    stop_after: stop once the monitor with this number is found.
+    """
     monitors: list[Monitor] = []
-    for idx in range(limit):
-        try:
-            result = subprocess.run(
-                [
-                    ffmpeg, "-hide_banner", "-loglevel", "info",
-                    "-f", "lavfi", "-i", f"ddagrab=output_idx={idx}:framerate=10,hwdownload,format=bgra",
-                    "-frames:v", "1", "-vf", f"scale={thumb_width}:-2",
-                    "-f", "image2pipe", "-c:v", "png", "pipe:1",
-                ],
-                capture_output=True,
-                timeout=15,
-                creationflags=_CREATE_NO_WINDOW,
-            )
-        except subprocess.TimeoutExpired:
-            break
-        if result.returncode != 0 or not result.stdout:
-            break
-        size = re.search(rb"bgra, (\d+)x(\d+)", result.stderr)
-        width, height = (int(size.group(1)), int(size.group(2))) if size else (0, 0)
-        monitors.append(Monitor(idx, width, height, result.stdout))
+    for adapter in range(MAX_ADAPTERS):
+        for output in range(limit):
+            cmd = [
+                ffmpeg, "-hide_banner", "-loglevel", "verbose",
+                *_ddagrab_args(adapter, output, 10, f"scale={thumb_width}:-2", draw_mouse=True),
+                "-map", "[v]", "-frames:v", "1", "-f", "image2pipe", "-c:v", "png", "pipe:1",
+            ]
+            try:
+                result = subprocess.run(cmd, capture_output=True, timeout=15, creationflags=_CREATE_NO_WINDOW)
+            except subprocess.TimeoutExpired:
+                break
+            grab = parse_grab(result.returncode, result.stdout, result.stderr)
+            if not grab.adapter_found:
+                if output == 0 and b"Device creation failed" not in result.stderr:
+                    return monitors  # no card with this number: none after it either
+                break  # a card that can't capture (such as Microsoft's software renderer)
+            if not grab.ok:
+                break  # no more monitors on this card
+            monitors.append(Monitor(len(monitors), grab.width, grab.height, result.stdout, adapter, output))
+            if stop_after is not None and len(monitors) > stop_after:
+                return monitors
     return monitors
+
+
+def locate_monitor(ffmpeg: str, index: int) -> tuple[int, int]:
+    """(graphics adapter, output) of the monitor with this number."""
+    monitors = probe_monitors(ffmpeg, thumb_width=64, stop_after=index)
+    if index >= len(monitors):
+        found = f"{len(monitors)} monitor{'s' if len(monitors) != 1 else ''}"
+        raise FFmpegError(f"Monitor {index} not found: screen capture sees {found} (numbered from 0).")
+    return monitors[index].location

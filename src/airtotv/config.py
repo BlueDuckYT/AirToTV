@@ -12,7 +12,11 @@ ENCODERS = ("auto", "nvenc", "qsv", "amf", "x264")
 
 @dataclass
 class StreamSettings:
+    # Monitors are numbered across every graphics card: the first card's, then the next card's...
     monitor: int = 0
+    # Where that monitor is for ddagrab: (graphics adapter, output on that adapter).
+    # None: the capture pipeline looks it up before it starts.
+    monitor_location: tuple[int, int] | None = None
     fps: int = 30
     width: int = 1920
     height: int = 1080

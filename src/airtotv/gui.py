@@ -92,6 +92,7 @@ class Backend:
         self.verbose = verbose
         self._lock = threading.RLock()
         self._prefs = prefs.load()
+        self.on_theme = None  # called with "dark" or "light" when the setting changes
         saved = self._prefs.get("device")
         if saved and not str(saved).split(":", 1)[0] in ("airplay", "cast", "roku", "firetv", "dlna"):
             self._prefs["device"] = f"airplay:{saved}"  # settings from before other TV types existed
@@ -339,6 +340,9 @@ class Backend:
                 stream_settings = prefs.to_settings(self._prefs)
             except ValueError as exc:
                 return {"ok": False, "error": str(exc)}
+            known = next((m for m in self._monitors if m.index == stream_settings.monitor), None)
+            if known is not None:
+                stream_settings.monitor_location = known.location  # saves probing it again
             if self._encoders is not None and stream_settings.encoder != "auto" \
                     and stream_settings.encoder not in self._encoders:
                 stream_settings.encoder = "auto"
@@ -355,14 +359,21 @@ class Backend:
         if session is not None:
             session.request_stop()
 
+    @property
+    def theme(self) -> str:
+        return "light" if self._prefs.get("theme") == "light" else "dark"
+
     def save_settings(self, settings: dict) -> None:
         if not isinstance(settings, dict):
             return
         with self._lock:
+            old_theme = self.theme
             for key in prefs.DEFAULTS:
                 if key in settings:
                     self._prefs[key] = settings[key]
             self._save_prefs()
+        if self.theme != old_theme and self.on_theme:
+            self.on_theme(self.theme)
 
     def _save_prefs(self) -> None:
         try:
@@ -540,8 +551,8 @@ class UiServer:
         self._httpd.server_close()
 
 
-def _style_window() -> None:
-    """Navy title bar and the bird icon (Windows 11). Best effort: purely cosmetic."""
+def _style_window(theme: str = "dark") -> None:
+    """Title bar in the app's colours and its icon (Windows 11). Best effort: purely cosmetic."""
     if sys.platform != "win32":
         return
     try:
@@ -549,8 +560,10 @@ def _style_window() -> None:
         hwnd = user32.FindWindowW(None, TITLE)
         if not hwnd:
             return
-        for attribute, value in ((20, 1), (35, 0x00271108), (36, 0x00FFE3C8)):
-            # 20: dark mode, 35: caption colour #081127, 36: caption text #C8E3FF (COLORREF is BGR)
+        # 20: dark mode, 35: caption colour, 36: caption text (COLORREF is BGR)
+        colours = ((20, 0), (35, 0x00FDF8F4), (36, 0x0046281B)) if theme == "light" else (  # #F4F8FD / #1B2846
+            (20, 1), (35, 0x00271108), (36, 0x00FFE3C8))  # #081127 / #C8E3FF
+        for attribute, value in colours:
             v = ctypes.c_int(value)
             dwm.DwmSetWindowAttribute(hwnd, attribute, ctypes.byref(v), ctypes.sizeof(v))
         icon_path = UI_DIR / "logo.ico"
@@ -580,17 +593,19 @@ def main(verbose: bool = False) -> int:
 
     backend = Backend(verbose=verbose)
     ui = UiServer(Api(backend))
+    url = f"{ui.url}&theme={backend.theme}"  # so the page starts in the right look, before its first poll
     if os.environ.get("AIRTOTV_PRINT_URL"):  # for testing the page in a browser
-        print(ui.url, flush=True)
+        print(url, flush=True)
     window = webview.create_window(
         TITLE,
-        url=ui.url,
+        url=url,
         width=1280,
         height=820,
         min_size=(1060, 700),
-        background_color="#050B1A",
+        background_color="#EDF3FA" if backend.theme == "light" else "#050B1A",
     )
-    window.events.shown += lambda *_: _style_window()
+    backend.on_theme = _style_window
+    window.events.shown += lambda *_: _style_window(backend.theme)
     window.events.closing += lambda *_: backend.shutdown()
     backend.boot()
     webview.start(debug=verbose)

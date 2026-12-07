@@ -24,6 +24,7 @@ DEFAULTS: dict = {
     "audio_offset_ms": 0,
     "volume": 50,
     "start_offset": 2.0,
+    "theme": "dark",  # the app's look: "dark" or "light"
 }
 
 

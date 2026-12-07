@@ -68,6 +68,7 @@ function httpApi(token) {
   });
 }
 const params = new URLSearchParams(location.search);
+applyTheme(params.get("theme"));  // the app passes the saved look, so the boot screen starts in it
 if (params.has("demo")) {
   // demo.js installs a fake window.pywebview.api and fires pywebviewready.
   window.addEventListener("pywebviewready", () => start(window.pywebview.api));
@@ -191,7 +192,15 @@ function setFill(input) {
   input.style.setProperty("--p", p + "%");
 }
 
+function applyTheme(theme) {
+  const light = theme === "light";
+  document.documentElement.dataset.theme = light ? "light" : "dark";
+  document.querySelectorAll(".logo img, .boot-logo").forEach((img) => (img.src = light ? "logo-light.png" : "logo.png"));
+}
+
 function applyPrefs() {
+  applyTheme(prefs.theme);
+  $("lightOn").checked = prefs.theme === "light";
   document.querySelectorAll(".seg").forEach((seg) => {
     const v = String(prefs[seg.dataset.pref]);
     seg.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.v === v));
@@ -237,6 +246,7 @@ function bindControls() {
   $("encoder").addEventListener("change", (e) => { prefs.encoder = e.target.value; queueSave(); });
   $("audioDevice").addEventListener("change", (e) => { prefs.audio_device = e.target.value || null; queueSave(); });
   $("audioOn").addEventListener("change", (e) => { prefs.audio = e.target.checked; updateOutputs(); queueSave(); });
+  $("lightOn").addEventListener("change", (e) => { prefs.theme = e.target.checked ? "light" : "dark"; applyTheme(prefs.theme); queueSave(); });
 
   $("scanBtn").addEventListener("click", () => api.scan());
   $("monRefresh").addEventListener("click", () => api.refresh_monitors());
