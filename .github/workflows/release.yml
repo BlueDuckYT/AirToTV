@@ -1,0 +1,78 @@
+# Builds the Windows installer and publishes it as a GitHub release when a version tag is
+# pushed:
+#
+#   git tag v0.2.0 && git push origin v0.2.0
+#
+# The tag must match __version__ in src/airtotv/__init__.py. The installer is attached as
+# AirToTV-Setup.exe in every release, so this link always downloads the newest one:
+#   https://github.com/BlueDuckYT/AirToTV/releases/latest/download/AirToTV-Setup.exe
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check the tag matches the version
+        shell: pwsh
+        run: |
+          $version = (python -c "import sys; sys.path.insert(0, 'src'); import airtotv; print(airtotv.__version__)").Trim()
+          if ("v$version" -ne "${{ github.ref_name }}") { throw "Tag ${{ github.ref_name }} doesn't match __version__ $version" }
+          "VERSION=$version" >> $env:GITHUB_ENV
+
+      - name: Install AirToTV
+        shell: pwsh
+        run: |
+          python -m venv .venv
+          .venv\Scripts\python.exe -m pip install --upgrade pip
+          .venv\Scripts\python.exe -m pip install -e '.[dev]'
+
+      - name: Test
+        shell: pwsh
+        run: .venv\Scripts\python.exe -m pytest -q
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup -y --no-progress
+          }
+
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          powershell -ExecutionPolicy Bypass -File scripts\build.ps1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item "dist\AirToTV-Setup-$env:VERSION.exe" dist\AirToTV-Setup.exe
+          "SHA256=$((Get-FileHash dist\AirToTV-Setup.exe -Algorithm SHA256).Hash.ToLower())" >> $env:GITHUB_ENV
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AirToTV-Setup
+          path: dist/AirToTV-Setup.exe
+
+      - name: Publish the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $notes = @"
+          Download **AirToTV-Setup.exe** below and run it. It includes everything AirToTV needs, FFmpeg too.
+
+          **Seeing a warning?** The installer isn't code-signed yet, so Windows SmartScreen may say "Windows protected your PC". Click **More info → Run anyway**.
+
+          SHA-256: ``$env:SHA256``
+          "@
+          gh release create "${{ github.ref_name }}" dist\AirToTV-Setup.exe --title "AirToTV $env:VERSION" --notes $notes
