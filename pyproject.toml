@@ -5,13 +5,18 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "airtotv"
 version = "0.1.0"
-description = "Stream your Windows desktop and system audio to an Apple TV."
+description = "Stream your Windows desktop and system audio to Apple TV, Chromecast, Roku, Fire TV and smart TVs."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 dependencies = [
     "pyatv>=0.14",
+    "srptools>=1,<2",  # srptools 2.0 made SRPClientSession's `private` keyword-only; pyatv 0.18 passes it positionally
+    "PyChromecast>=14",
+    "adb-shell>=0.4.4",
+    "rsa>=4",
     "PyAudioWPatch>=0.2.12; platform_system == 'Windows'",
+    "pywebview>=5",
 ]
 
 [project.optional-dependencies]
@@ -20,8 +25,14 @@ dev = ["pytest>=8"]
 [project.scripts]
 airtotv = "airtotv.cli:main"
 
+[project.gui-scripts]
+airtotv-gui = "airtotv.gui:main"
+
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+airtotv = ["ui/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

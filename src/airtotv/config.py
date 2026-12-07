@@ -23,6 +23,9 @@ class StreamSettings:
     audio: bool = True
     audio_device: str | None = None
     audio_offset_ms: int = 0
+    # Percent of the captured level sent to the TV. Loopback audio is captured before
+    # Windows' volume slider, so at 100 it plays on the TV at full strength.
+    audio_volume: int = 100
     segment_seconds: int = 1
     playlist_size: int = 6
     # How far behind the live edge the Apple TV starts playing, in seconds.
@@ -40,6 +43,8 @@ class StreamSettings:
             raise ValueError(f"encoder must be one of {', '.join(ENCODERS)}")
         if self.capture not in ("auto", "ddagrab", "gdigrab"):
             raise ValueError("capture must be auto, ddagrab or gdigrab")
+        if not 0 <= self.audio_volume <= 100:
+            raise ValueError("audio volume must be between 0 and 100 percent")
         if self.segment_seconds < 1:
             raise ValueError("segment length must be at least 1 second")
         if self.playlist_size < 3:

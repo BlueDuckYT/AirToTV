@@ -7,6 +7,7 @@ written to disk and there is no file locking between FFmpeg and the server on Wi
 
 from __future__ import annotations
 
+import collections
 import logging
 import threading
 import time
@@ -18,6 +19,11 @@ log = logging.getLogger(__name__)
 
 PREFIX = "/live/"
 PLAYLIST = "index.m3u8"
+TS_STREAM = "stream.ts"  # the same video as one endless MPEG-TS stream, for DLNA TVs
+DLNA_HEADERS = {
+    "transferMode.dlna.org": "Streaming",
+    "contentFeatures.dlna.org": "DLNA.ORG_OP=00;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000",
+}
 
 CONTENT_TYPES = {
     ".m3u8": "application/vnd.apple.mpegurl",
@@ -65,16 +71,25 @@ class HlsStore:
         self.start_offset = start_offset
         self.last_remote_fetch: float | None = None
         self.remote_clients: set[str] = set()
+        self._uploads: collections.deque[tuple[float, int]] = collections.deque(maxlen=64)
+        self._seq = 0
+        self._order: collections.deque[tuple[int, str]] = collections.deque()
+        self._closed = False
 
     def put(self, name: str, data: bytes) -> None:
         with self._lock:
             if name == PLAYLIST:
                 self._playlist = data.decode("utf-8", errors="replace")
             else:
+                self._uploads.append((time.monotonic(), len(data)))
                 self._segments.pop(name, None)
                 self._segments[name] = data
+                self._seq += 1
+                self._order.append((self._seq, name))
                 while len(self._segments) > self.keep_segments:
                     self._segments.popitem(last=False)
+                while self._order and self._order[0][1] not in self._segments:
+                    self._order.popleft()
             self._lock.notify_all()
 
     def delete(self, name: str) -> None:
@@ -112,9 +127,51 @@ class HlsStore:
                     return False
                 self._lock.wait(min(remaining, 0.25))
 
+    def bitrate_bps(self, window: float = 6.0, now: float | None = None) -> float:
+        """Average bits per second of segments uploaded during the last `window` seconds."""
+        now = time.monotonic() if now is None else now
+        with self._lock:
+            recent = [(t, n) for t, n in self._uploads if t >= now - window]
+            if not recent:
+                return 0.0
+            span = min(window, max(now - self._uploads[0][0], 1.0))
+            return sum(n for _, n in recent) * 8 / span
+
+    def next_segment(self, after: int | None, timeout: float) -> tuple[int, bytes] | None:
+        """The first segment uploaded after sequence number `after` (None: the newest one).
+
+        Waits up to `timeout` seconds for one to arrive; None on timeout or close.
+        """
+        deadline = time.monotonic() + timeout
+        with self._lock:
+            while not self._closed:
+                live = [(seq, name) for seq, name in self._order if name in self._segments]
+                if live:
+                    if after is None:
+                        seq, name = live[-1]
+                        return seq, self._segments[name]
+                    for seq, name in live:
+                        if seq > after:
+                            return seq, self._segments[name]
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    return None
+                self._lock.wait(min(remaining, 0.5))
+            return None
+
+    def mark_remote(self, client: str) -> None:
+        self.last_remote_fetch = time.monotonic()
+        self.remote_clients.add(client)
+
+    def close(self) -> None:
+        with self._lock:
+            self._closed = True
+            self._lock.notify_all()
+
     def clear(self) -> None:
         with self._lock:
             self._segments.clear()
+            self._order.clear()
             self._playlist = None
 
 
@@ -203,15 +260,43 @@ class _Handler(BaseHTTPRequestHandler):
             self._reply(200, body, head=head)
             return
         name = self._name()
+        if name == TS_STREAM:
+            self._stream_ts(head)
+            return
         data = self.store.get(name) if name else None
         if data is None:
             self._reply(404, b"not found\n", head=head)
             return
         if not self._is_local():
-            self.store.last_remote_fetch = time.monotonic()
-            self.store.remote_clients.add(self.client_address[0])
+            self.store.mark_remote(self.client_address[0])
         ext = name[name.rfind("."):].lower() if "." in name else ""
         self._reply(200, data, CONTENT_TYPES.get(ext, "application/octet-stream"), head=head)
+
+    def _stream_ts(self, head: bool) -> None:
+        """Send segments back to back as they arrive, until the client or the stream goes away."""
+        self.send_response(200)
+        self.send_header("Content-Type", "video/mp2t")
+        self.send_header("Cache-Control", "no-cache, no-store")
+        self.send_header("Connection", "close")
+        for key, value in DLNA_HEADERS.items():
+            self.send_header(key, value)
+        self.end_headers()
+        self.close_connection = True
+        if head:
+            return
+        seq = None
+        try:
+            while True:
+                item = self.store.next_segment(seq, timeout=10)
+                if item is None:
+                    return
+                seq, data = item
+                self.wfile.write(data)
+                self.wfile.flush()
+                if not self._is_local():
+                    self.store.mark_remote(self.client_address[0])
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
+            return
 
     def do_GET(self):  # noqa: N802
         self._serve(head=False)
@@ -237,6 +322,7 @@ class HlsServer:
         self._thread.start()
 
     def stop(self) -> None:
+        self.store.close()
         self._httpd.shutdown()
         self._httpd.server_close()
         if self._thread:

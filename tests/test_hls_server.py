@@ -119,3 +119,31 @@ def test_delete_keeps_segment_for_slow_players(server):
     c.getresponse().read()
     c.request("GET", "/live/seg000001.ts")
     assert c.getresponse().read() == b"z"
+
+
+def test_next_segment_follows_upload_order():
+    store = HlsStore(keep_segments=3)
+    assert store.next_segment(None, timeout=0.05) is None
+    for n in range(1, 5):
+        store.put(f"seg{n:06d}.ts", bytes([n]))
+    seq, data = store.next_segment(None, timeout=0.05)
+    assert data == b"\x04"  # a new viewer starts at the newest segment
+    first = store.next_segment(0, timeout=0.05)
+    assert first[1] == b"\x02"  # seg 1 was pruned, so the oldest kept one comes first
+    assert store.next_segment(seq, timeout=0.05) is None
+    store.close()
+    assert store.next_segment(seq, timeout=5) is None  # returns at once when closed
+
+
+def test_stream_ts_sends_segments_back_to_back(server):
+    server.store.put("seg000001.ts", b"AAAA")
+    c = _conn(server)
+    c.request("GET", "/live/stream.ts")
+    r = c.getresponse()
+    assert r.status == 200
+    assert r.getheader("Content-Type") == "video/mp2t"
+    assert r.getheader("transferMode.dlna.org") == "Streaming"
+    assert r.read(4) == b"AAAA"
+    server.store.put("seg000002.ts", b"BBBB")
+    assert r.read(4) == b"BBBB"
+    c.close()

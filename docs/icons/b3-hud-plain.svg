@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- B3 · HUD, plain: no rings -->
+  <defs>
+    <radialGradient id="bg" cx="0.5" cy="0.42" r="0.7">
+      <stop offset="0" stop-color="#12285A"/>
+      <stop offset="0.6" stop-color="#0B1A3A"/>
+      <stop offset="1" stop-color="#050B1A"/>
+    </radialGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="9" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <mask id="gap">
+      <rect width="512" height="512" fill="#fff"/>
+      <polygon points="256,206 110,440 402,440" fill="#000"/>
+    </mask>
+  </defs>
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#bg)"/>
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="none" stroke="#2F55C8" stroke-opacity=".55" stroke-width="4"/>
+  <g filter="url(#glow)">
+    <rect x="108" y="124" width="296" height="206" rx="28" fill="none" stroke="#74B9F2" stroke-width="30" mask="url(#gap)"/>
+    <polygon points="256,282 184,388 328,388" fill="#F4D86A" stroke="#F4D86A" stroke-width="22" stroke-linejoin="round"/>
+  </g>
+</svg>

@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>
+  body { margin: 0; font: 600 15px "Segoe UI", sans-serif; display: grid; grid-template-columns: 1fr 1fr; }
+  .side { padding: 28px 30px; display: flex; flex-direction: column; gap: 22px; }
+  .light { background: #eef4fb; color: #1b2846; }
+  .dark { background: #0b1426; color: #d6ebff; }
+  .row { display: flex; align-items: center; gap: 22px; }
+  .name { width: 150px; letter-spacing: .08em; }
+  .big { width: 150px; height: 150px; }
+  .small { display: flex; align-items: end; gap: 14px; }
+  .bar { display: flex; align-items: center; gap: 8px; background: #202020; padding: 8px 12px; border-radius: 6px; }
+  .light .bar { background: #f3f3f3; border: 1px solid #ddd; }
+  .bar span { font: 400 12px "Segoe UI"; }
+  .dark .bar span { color: #ddd; }
+</style></head><body>
+<script>
+  const v = [["C · WING", "c-wing"], ["B2 · HUD + RING", "b2-hud-ring"], ["B3 · HUD PLAIN", "b3-hud-plain"]];
+  for (const side of ["light", "dark"]) {
+    document.write(`<div class="side ${side}">`);
+    for (const [label, f] of v) {
+      document.write(`<div class="row"><div class="name">${label}</div><img class="big" src="${f}.svg">
+        <div class="small">${[48, 32, 24, 16].map((s) => `<img src="${f}.svg" width="${s}" height="${s}">`).join("")}</div>
+        <div class="bar"><img src="${f}.svg" width="20" height="20"><span>AirToTV</span></div></div>`);
+    }
+    document.write(`</div>`);
+  }
+</script>
+</body></html>

@@ -26,6 +26,9 @@ class CapturePipeline:
         self._writer = None
         self._stderr_tail: collections.deque[str] = collections.deque(maxlen=40)
         self._stderr_thread: threading.Thread | None = None
+        self._progress_thread: threading.Thread | None = None
+        # Latest block of FFmpeg's -progress output: frame, fps, drop_frames, speed, ...
+        self.progress: dict[str, str] = {}
 
     def start(self) -> None:
         s = self.settings
@@ -45,18 +48,20 @@ class CapturePipeline:
 
         cmd = ff.build_command(
             self.ffmpeg_path, s, self.encoder, self.capture, audio_format, self.upload_base,
-            loglevel="info" if self.verbose else "warning",
+            loglevel="info" if self.verbose else "warning", progress=True,
         )
         log.debug("FFmpeg command: %s", subprocess.list2cmdline(cmd))
         self._proc = subprocess.Popen(
             cmd,
             stdin=subprocess.PIPE if audio_format else subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
         self._stderr_thread = threading.Thread(target=self._pump_stderr, name="ffmpeg-log", daemon=True)
         self._stderr_thread.start()
+        self._progress_thread = threading.Thread(target=self._pump_progress, name="ffmpeg-progress", daemon=True)
+        self._progress_thread.start()
 
         if self._audio is not None:
             from airtotv.audio import RealtimeWriter
@@ -79,6 +84,18 @@ class CapturePipeline:
                 continue
             self._stderr_tail.append(line)
             log.log(logging.INFO if self.verbose else logging.DEBUG, "ffmpeg: %s", line)
+
+    def _pump_progress(self) -> None:
+        assert self._proc and self._proc.stdout
+        block: dict[str, str] = {}
+        for raw in iter(self._proc.stdout.readline, b""):
+            key, sep, value = raw.decode("utf-8", errors="replace").strip().partition("=")
+            if not sep:
+                continue
+            block[key] = value.strip()
+            if key == "progress":
+                self.progress = block
+                block = {}
 
     def alive(self) -> bool:
         return self._proc is not None and self._proc.poll() is None
@@ -108,5 +125,6 @@ class CapturePipeline:
                 except subprocess.TimeoutExpired:
                     self._proc.kill()
                     self._proc.wait()
-            if self._stderr_thread:
-                self._stderr_thread.join(timeout=2)
+            for thread in (self._stderr_thread, self._progress_thread):
+                if thread:
+                    thread.join(timeout=2)

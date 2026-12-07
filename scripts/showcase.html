@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<!-- Layouts for the showcase pictures, filled in by scripts/screenshots.py:
+       showcase.html?shot=<name>             one screenshot in a Windows 11 window frame
+       showcase.html?shot=<name>&hero=1      1920x1080 banner: name, tagline and the window -->
+<html><head><meta charset="utf-8"><style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  body {
+    font-family: "Segoe UI Variable Display", "Segoe UI", sans-serif;
+    background:
+      radial-gradient(60% 70% at 70% 45%, rgba(76, 147, 230, .30), transparent 70%),
+      radial-gradient(50% 60% at 15% 90%, rgba(47, 85, 200, .25), transparent 70%),
+      linear-gradient(160deg, #0B1A3A 0%, #050B1A 70%);
+    display: grid; place-items: center;
+  }
+  body::before {  /* faint HUD grid */
+    content: ""; position: fixed; inset: 0; pointer-events: none;
+    background-image: linear-gradient(rgba(116, 185, 242, .05) 1px, transparent 1px),
+                      linear-gradient(90deg, rgba(116, 185, 242, .05) 1px, transparent 1px);
+    background-size: 48px 48px;
+    mask-image: radial-gradient(70% 70% at 50% 50%, #000, transparent);
+  }
+  .window {
+    width: 1280px; border-radius: 9px; overflow: hidden; position: relative;
+    border: 1px solid rgba(116, 185, 242, .28);
+    box-shadow: 0 40px 90px rgba(0, 0, 0, .55), 0 0 0 1px rgba(0, 0, 0, .4), 0 0 120px rgba(76, 147, 230, .18);
+  }
+  .titlebar {
+    height: 32px; background: #081127; display: flex; align-items: center; color: #C8E3FF;
+    font: 400 12px "Segoe UI", sans-serif; padding-left: 12px; gap: 10px;
+  }
+  .titlebar img { width: 16px; height: 16px; }
+  .titlebar .caps { margin-left: auto; display: flex; height: 100%; }
+  .titlebar .caps span { width: 46px; display: grid; place-items: center; }
+  .titlebar svg { width: 10px; height: 10px; stroke: #C8E3FF; stroke-width: 1; fill: none; }
+  .shot { display: block; width: 1280px; height: 820px; }
+
+  .hero { display: grid; grid-template-columns: 560px 1fr; width: 1920px; height: 1080px; align-items: center; padding-left: 110px; }
+  .hero .copy { display: flex; flex-direction: column; gap: 26px; position: relative; z-index: 1; }
+  .hero .icon { width: 112px; height: 112px; filter: drop-shadow(0 12px 30px rgba(76, 147, 230, .45)); }
+  .hero h1 { margin: 0; font-size: 84px; font-weight: 700; letter-spacing: .18em; color: #E9F6FF;
+             text-shadow: 0 0 40px rgba(116, 185, 242, .35); }
+  .hero p { margin: 0; font-size: 30px; line-height: 1.35; color: #A8D8FB; font-weight: 400; max-width: 470px; }
+  .hero .devices { display: flex; flex-wrap: wrap; gap: 10px; max-width: 470px; }
+  .hero .devices span { font: 600 15px "Segoe UI", sans-serif; letter-spacing: .12em; text-transform: uppercase; color: #74B9F2;
+                        border: 1px solid rgba(116, 185, 242, .35); padding: 7px 12px; border-radius: 4px; background: rgba(8, 17, 39, .6); }
+  .hero .stage { position: relative; height: 100%; }
+  .hero .stage .window { position: absolute; left: 30px; top: 50%; transform: translateY(-50%) scale(.9); transform-origin: left center; }
+</style></head><body>
+<script>
+  const q = new URLSearchParams(location.search);
+  const shot = `../docs/screenshots/${q.get("shot")}.png`;
+  const icon = "../docs/icons/airtotv-icon-512.png";
+  const win = `<div class="window">
+    <div class="titlebar"><img src="${icon}" alt=""><span>AirToTV</span>
+      <div class="caps">
+        <span><svg viewBox="0 0 10 10"><path d="M0 5.5h10"/></svg></span>
+        <span><svg viewBox="0 0 10 10"><rect x=".5" y=".5" width="9" height="9"/></svg></span>
+        <span><svg viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10"/></svg></span>
+      </div></div>
+    <img class="shot" src="${shot}" alt=""></div>`;
+  document.write(q.has("hero") ? `<div class="hero">
+      <div class="copy">
+        <img class="icon" src="${icon}" alt="">
+        <h1>AIRTOTV</h1>
+        <p>Stream your Windows screen and sound to the TV.</p>
+        <div class="devices"><span>Apple TV</span><span>Chromecast</span><span>Google TV</span><span>Roku</span><span>Fire TV</span><span>Smart TVs</span></div>
+      </div>
+      <div class="stage">${win}</div></div>` : win);
+</script>
+</body></html>

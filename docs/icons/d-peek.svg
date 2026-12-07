@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- D · Peek: cartoon style like the duck drawing (navy outlines), with its googly eyes peeking over the screen -->
+  <defs>
+    <mask id="gap">
+      <rect width="512" height="512" fill="#fff"/>
+      <polygon points="256,214 116,446 396,446" fill="#000"/>
+    </mask>
+  </defs>
+  <circle cx="256" cy="256" r="244" fill="#C4DFF5"/>
+  <g mask="url(#gap)">
+    <rect x="92" y="140" width="328" height="214" rx="34" fill="#4C93E6" stroke="#1B2846" stroke-width="16"/>
+    <rect x="128" y="176" width="256" height="142" rx="16" fill="#C4DFF5" stroke="#1B2846" stroke-width="10"/>
+  </g>
+  <polygon points="256,292 180,410 332,410" fill="#F4D86A" stroke="#1B2846" stroke-width="16" stroke-linejoin="round"/>
+  <!-- googly eyes -->
+  <circle cx="300" cy="128" r="42" fill="#fff" stroke="#1B2846" stroke-width="12"/>
+  <circle cx="378" cy="118" r="48" fill="#fff" stroke="#1B2846" stroke-width="12"/>
+  <circle cx="314" cy="130" r="16" fill="#0B0F1A"/>
+  <circle cx="394" cy="122" r="18" fill="#0B0F1A"/>
+  <circle cx="319" cy="124" r="5" fill="#fff"/>
+  <circle cx="400" cy="115" r="6" fill="#fff"/>
+</svg>

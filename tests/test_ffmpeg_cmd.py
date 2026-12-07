@@ -22,6 +22,17 @@ def test_ddagrab_nvenc_with_audio():
     assert _value(cmd, "-hls_segment_filename") == f"{BASE}/seg%06d.ts"
     assert cmd[-1] == f"{BASE}/index.m3u8"
     assert "format=nv12" in _value(cmd, "-vf")
+    assert "-af" not in cmd  # full volume needs no filter
+
+
+def test_audio_volume_filter_and_validation():
+    s = StreamSettings(audio_volume=50)
+    cmd = build_command("ffmpeg", s, "x264", "ddagrab", AudioFormat(48000, 2), BASE)
+    assert _value(cmd, "-af") == "volume=0.50"
+    assert cmd.index("-af") < cmd.index("-c:a")
+    assert "-af" not in build_command("ffmpeg", s, "x264", "ddagrab", None, BASE)  # no audio, no filter
+    with pytest.raises(ValueError):
+        StreamSettings(audio_volume=150).validate()
 
 
 def test_gdigrab_x264_without_audio():

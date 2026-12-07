@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- A · Sky: the duck's light-blue disc, a royal-blue screen, a beak-yellow arrow -->
+  <defs>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4C93E6"/>
+      <stop offset="1" stop-color="#2F55C8"/>
+    </linearGradient>
+    <linearGradient id="beak" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F8E07E"/>
+      <stop offset="1" stop-color="#E9C24A"/>
+    </linearGradient>
+    <mask id="gap">
+      <rect width="512" height="512" fill="#fff"/>
+      <polygon points="256,196 100,446 412,446" fill="#000"/>
+    </mask>
+  </defs>
+  <circle cx="256" cy="256" r="244" fill="#C4DFF5"/>
+  <circle cx="256" cy="256" r="236" fill="none" stroke="#A8D0F2" stroke-width="6"/>
+  <rect x="92" y="108" width="328" height="230" rx="34" fill="none" stroke="url(#body)" stroke-width="36" mask="url(#gap)"/>
+  <polygon points="256,280 174,402 338,402" fill="url(#beak)" stroke="url(#beak)" stroke-width="26" stroke-linejoin="round"/>
+</svg>

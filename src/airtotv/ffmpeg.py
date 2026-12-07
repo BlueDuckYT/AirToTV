@@ -5,8 +5,10 @@ from __future__ import annotations
 import glob
 import logging
 import os
+import re
 import shutil
 import subprocess
+import sys
 from dataclasses import dataclass
 from functools import lru_cache
 
@@ -47,6 +49,9 @@ def find_ffmpeg(explicit: str | None = None) -> str:
         candidates.append(explicit)
     if os.environ.get("AIRTOTV_FFMPEG"):
         candidates.append(os.environ["AIRTOTV_FFMPEG"])
+    if getattr(sys, "frozen", False):
+        # The installed app ships its own FFmpeg in {app}\ffmpeg, next to AirToTV.exe.
+        candidates.append(os.path.join(os.path.dirname(sys.executable), "ffmpeg", "ffmpeg.exe"))
     found = shutil.which("ffmpeg")
     if found:
         candidates.append(found)
@@ -161,6 +166,7 @@ def build_command(
     audio: AudioFormat | None,
     upload_base: str,
     loglevel: str = "warning",
+    progress: bool = False,
 ) -> list[str]:
     """Build the FFmpeg command line.
 
@@ -170,6 +176,9 @@ def build_command(
     """
     s = settings
     cmd = [ffmpeg, "-hide_banner", "-loglevel", loglevel, "-nostdin"]
+    if progress:
+        # key=value stats once a second on stdout (fps, dropped frames, speed...).
+        cmd += ["-progress", "pipe:1", "-stats_period", "1"]
 
     if capture == "ddagrab":
         source = f"ddagrab=output_idx={s.monitor}:framerate={s.fps}:draw_mouse=1,hwdownload,format=bgra"
@@ -200,6 +209,8 @@ def build_command(
     cmd += ["-g", str(gop), "-keyint_min", str(gop), "-force_key_frames", f"expr:gte(t,n_forced*{s.segment_seconds})"]
 
     if audio:
+        if s.audio_volume != 100:
+            cmd += ["-af", f"volume={s.audio_volume / 100:.2f}"]
         cmd += ["-c:a", "aac", "-b:a", s.audio_bitrate, "-ar", "48000", "-ac", "2"]
 
     cmd += [
@@ -212,3 +223,37 @@ def build_command(
         f"{upload_base}/index.m3u8",
     ]
     return cmd
+
+
+@dataclass
+class Monitor:
+    index: int
+    width: int
+    height: int
+    thumbnail_png: bytes
+
+
+def probe_monitors(ffmpeg: str, limit: int = 8, thumb_width: int = 480) -> list[Monitor]:
+    """Grab one frame from each monitor, in the order ddagrab numbers them."""
+    monitors: list[Monitor] = []
+    for idx in range(limit):
+        try:
+            result = subprocess.run(
+                [
+                    ffmpeg, "-hide_banner", "-loglevel", "info",
+                    "-f", "lavfi", "-i", f"ddagrab=output_idx={idx}:framerate=10,hwdownload,format=bgra",
+                    "-frames:v", "1", "-vf", f"scale={thumb_width}:-2",
+                    "-f", "image2pipe", "-c:v", "png", "pipe:1",
+                ],
+                capture_output=True,
+                timeout=15,
+                creationflags=_CREATE_NO_WINDOW,
+            )
+        except subprocess.TimeoutExpired:
+            break
+        if result.returncode != 0 or not result.stdout:
+            break
+        size = re.search(rb"bgra, (\d+)x(\d+)", result.stderr)
+        width, height = (int(size.group(1)), int(size.group(2))) if size else (0, 0)
+        monitors.append(Monitor(idx, width, height, result.stdout))
+    return monitors

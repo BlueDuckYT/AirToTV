@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AirToTV</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="backdrop" aria-hidden="true"><div class="grid"></div><div class="scanbar"></div><div class="scanlines"></div></div>
+
+<!-- Boot sequence -->
+<div id="boot" class="boot">
+  <div class="boot-core">
+    <svg viewBox="0 0 200 200" class="boot-rings" aria-hidden="true">
+      <circle cx="100" cy="100" r="96" class="br br1"/>
+      <circle cx="100" cy="100" r="86" class="br br2"/>
+      <circle cx="100" cy="100" r="76" class="br br3"/>
+    </svg>
+    <img src="logo.png" alt="" class="boot-logo">
+  </div>
+  <div class="boot-title">AIRTOTV</div>
+  <div class="boot-sub">DISPLAY RELAY SYSTEM</div>
+  <ol id="bootLines" class="boot-lines"></ol>
+  <div class="boot-skip">CLICK TO SKIP</div>
+</div>
+
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo"><img src="logo.png" alt=""><svg viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="28"/></svg></div>
+      <div class="brand-text">
+        <div class="wordmark">AIRTOTV</div>
+        <div class="tagline">DISPLAY RELAY SYSTEM <span id="version"></span></div>
+      </div>
+    </div>
+    <div class="chips" id="chips"></div>
+    <div class="clock"><div id="clockTime">--:--:--</div><div id="clockDate"></div></div>
+  </header>
+
+  <div class="layout">
+    <!-- Left: targets + log -->
+    <aside class="col col-left">
+      <section class="panel hud targets">
+        <div class="panel-head">
+          <span class="mark"></span><h2>Targets</h2>
+          <span class="head-meta" id="targetsMeta"></span>
+          <button class="icon-btn" id="scanBtn" title="Scan the network again" aria-label="Scan again">
+            <svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v4h-4"/></svg>
+          </button>
+        </div>
+        <div class="radar" id="radar"><span></span></div>
+        <div id="devices" class="devices"></div>
+      </section>
+
+      <section class="panel hud log-panel">
+        <div class="panel-head"><span class="mark"></span><h2>System log</h2><span class="head-meta" id="logMeta">LIVE</span></div>
+        <div id="log" class="log"></div>
+      </section>
+    </aside>
+
+    <!-- Center: reactor -->
+    <main class="col col-center">
+      <div class="stage hud">
+        <div class="annot tl"><span class="k">TARGET</span><span class="v" id="anTarget">NONE</span></div>
+        <div class="annot tr"><span class="k">SIGNAL</span><span class="v" id="anSignal">--</span></div>
+        <div class="annot bl"><span class="k">ENCODER</span><span class="v" id="anEncoder">--</span></div>
+        <div class="annot br"><span class="k">EST. DELAY</span><span class="v" id="anDelay">--</span></div>
+
+        <div class="reactor" id="reactor" data-mode="idle">
+          <div class="ripples"><i></i><i></i><i></i></div>
+          <svg viewBox="0 0 400 400" aria-hidden="true">
+            <defs>
+              <radialGradient id="coreGrad" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#E9F6FF" stop-opacity=".95"/>
+                <stop offset="35%" stop-color="#A8D8FB" stop-opacity=".75"/>
+                <stop offset="70%" stop-color="#4C93E6" stop-opacity=".35"/>
+                <stop offset="100%" stop-color="#2F55C8" stop-opacity="0"/>
+              </radialGradient>
+            </defs>
+            <g class="r-ticks" id="ticks"></g>
+            <circle cx="200" cy="200" r="174" class="r-thin"/>
+            <g class="r-arcs"><circle cx="200" cy="200" r="160" class="r-arc"/></g>
+            <circle cx="200" cy="200" r="147" class="r-dots"/>
+            <g class="r-progress"><circle cx="200" cy="200" r="134" class="r-prog"/></g>
+            <g class="r-segs"><circle cx="200" cy="200" r="120" class="r-seg"/></g>
+            <g class="r-coils"><circle cx="200" cy="200" r="104" class="r-coil"/></g>
+            <circle cx="200" cy="200" r="90" class="r-core-fill"/>
+            <circle cx="200" cy="200" r="90" class="r-core-ring"/>
+          </svg>
+          <button id="goBtn" class="go" disabled>
+            <svg class="go-icon play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></svg>
+            <svg class="go-icon stop" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="1.5"/></svg>
+            <span id="goLabel">ENGAGE</span>
+          </button>
+        </div>
+
+        <div class="status">
+          <div class="status-line" id="statusLine">STANDING BY</div>
+          <div class="status-sub" id="statusSub">Select a target to begin.</div>
+          <div class="status-hint" id="statusHint" hidden></div>
+        </div>
+      </div>
+
+      <div class="telemetry">
+        <div class="tele hud"><div class="tk">UPTIME</div><div class="tv" id="tUptime">00:00:00</div></div>
+        <div class="tele hud"><div class="tk">FRAME RATE</div><div class="tv"><span id="tFps">--</span><small>FPS</small></div>
+          <svg class="spark" viewBox="0 0 100 24" preserveAspectRatio="none"><polyline id="sFps"/></svg></div>
+        <div class="tele hud"><div class="tk">BITRATE</div><div class="tv"><span id="tRate">--</span><small>MB/S</small></div>
+          <svg class="spark" viewBox="0 0 100 24" preserveAspectRatio="none"><polyline id="sRate"/></svg></div>
+        <div class="tele hud"><div class="tk">DROPPED</div><div class="tv" id="tDrop">--</div></div>
+        <div class="tele hud"><div class="tk">TV LINK</div><div class="tv link" id="tLink"><i></i><span>OFFLINE</span></div></div>
+      </div>
+    </main>
+
+    <!-- Right: configuration -->
+    <aside class="col col-right" id="config">
+      <div class="locked-banner">CONFIGURATION LOCKED WHILE LIVE</div>
+
+      <section class="panel hud">
+        <div class="panel-head"><span class="mark"></span><h2>Display source</h2>
+          <button class="icon-btn" id="monRefresh" title="Refresh displays" aria-label="Refresh displays">
+            <svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v4h-4"/></svg>
+          </button>
+        </div>
+        <div id="monitors" class="monitors"><div class="empty">SCANNING DISPLAYS…</div></div>
+      </section>
+
+      <section class="panel hud">
+        <div class="panel-head"><span class="mark"></span><h2>Video</h2><span class="head-meta" id="videoMeta"></span></div>
+        <div class="field">
+          <label>Resolution</label>
+          <div class="seg" data-pref="resolution">
+            <button data-v="1280x720">720P</button><button data-v="1920x1080">1080P</button>
+            <button data-v="2560x1440">1440P</button><button data-v="3840x2160">4K</button>
+          </div>
+        </div>
+        <div class="field">
+          <label>Frame rate</label>
+          <div class="seg" data-pref="fps"><button data-v="30">30 FPS</button><button data-v="60">60 FPS</button></div>
+        </div>
+        <div class="field">
+          <label>Bitrate <output id="bitrateOut"></output></label>
+          <input type="range" id="bitrate" min="2" max="40" step="1">
+        </div>
+        <div class="field">
+          <label>Encoder</label>
+          <select id="encoder"></select>
+        </div>
+      </section>
+
+      <section class="panel hud">
+        <div class="panel-head"><span class="mark"></span><h2>Audio</h2>
+          <label class="switch"><input type="checkbox" id="audioOn"><span></span></label>
+        </div>
+        <div class="field">
+          <label>Capture from</label>
+          <select id="audioDevice"></select>
+        </div>
+        <div class="field">
+          <label>Volume on TV <output id="volumeOut"></output></label>
+          <input type="range" id="volume" min="0" max="100" step="5">
+        </div>
+        <div class="field">
+          <label>Lip sync <output id="offsetOut"></output></label>
+          <input type="range" id="audioOffset" min="-500" max="500" step="10">
+        </div>
+      </section>
+
+      <section class="panel hud">
+        <div class="panel-head"><span class="mark"></span><h2>Latency</h2></div>
+        <div class="field">
+          <label>Buffer <output id="bufferOut"></output></label>
+          <input type="range" id="startOffset" min="0.5" max="4" step="0.5">
+          <div class="scale"><span>SNAPPIER</span><span>SMOOTHER</span></div>
+        </div>
+      </section>
+    </aside>
+  </div>
+</div>
+
+<!-- Pairing -->
+<div id="pairModal" class="modal" hidden>
+  <div class="modal-card hud">
+    <div class="modal-ring"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="54" class="mr1"/><circle cx="60" cy="60" r="44" class="mr2"/></svg>
+      <svg class="modal-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+    </div>
+    <div class="modal-title" id="pairTitle">AUTHENTICATION REQUIRED</div>
+    <div class="modal-sub" id="pairSub"></div>
+    <div class="pin" id="pin">
+      <input inputmode="numeric" maxlength="1" aria-label="Digit 1"><input inputmode="numeric" maxlength="1" aria-label="Digit 2">
+      <input inputmode="numeric" maxlength="1" aria-label="Digit 3"><input inputmode="numeric" maxlength="1" aria-label="Digit 4">
+    </div>
+    <div class="modal-error" id="pairError" hidden></div>
+    <div class="modal-actions">
+      <button class="btn ghost" id="pairCancel">CANCEL</button>
+      <button class="btn primary" id="pairSubmit">AUTHORIZE</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+
+<script src="app.js"></script>
+</body>
+</html>

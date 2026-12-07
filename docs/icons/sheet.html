@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>
+  body { margin: 0; background: #0b1426; font: 600 15px "Segoe UI", sans-serif; color: #d6ebff; }
+  .row { display: flex; align-items: center; gap: 28px; padding: 18px 36px; border-bottom: 1px solid #1b2846; }
+  .row:nth-child(even) { background: #eef4fb; color: #1b2846; }
+  .name { width: 120px; letter-spacing: .08em; }
+  img.big { width: 200px; height: 200px; }
+  .small { display: flex; align-items: end; gap: 18px; }
+  .small img { image-rendering: auto; }
+  .bar { display: flex; align-items: center; gap: 8px; background: #202020; padding: 8px 12px; border-radius: 6px; }
+  .bar span { color: #ddd; font: 400 12px "Segoe UI"; }
+</style></head><body>
+<script>
+  const v = [["A · SKY", "a-sky"], ["B · HUD", "b-hud"], ["C · WING", "c-wing"], ["D · PEEK", "d-peek"], ["E · REACTOR", "e-reactor"]];
+  for (const [label, f] of v) {
+    document.write(`<div class="row"><div class="name">${label}</div><img class="big" src="${f}.svg">
+      <div class="small">${[64, 48, 32, 24, 16].map((s) => `<img src="${f}.svg" width="${s}" height="${s}">`).join("")}</div>
+      <div class="bar"><img src="${f}.svg" width="24" height="24"><span>AirToTV</span></div></div>`);
+  }
+</script>
+</body></html>

@@ -1,0 +1,19 @@
+AirToTV includes software from these projects.
+
+FFmpeg (ffmpeg\ffmpeg.exe)
+  A build by gyan.dev (https://www.gyan.dev/ffmpeg/builds/), licensed under the
+  GNU General Public License version 3; see ffmpeg\LICENSE and ffmpeg\README.txt for the
+  exact version and the libraries it contains. AirToTV runs it as a separate program.
+  Source code: https://ffmpeg.org/download.html and the build page above.
+
+Python runtime (Python Software Foundation License)        https://www.python.org
+pyatv (MIT)                                                 https://github.com/postlund/pyatv
+PyChromecast (MIT)                                          https://github.com/home-assistant-libs/pychromecast
+adb-shell (Apache 2.0)                                      https://github.com/JeffLIrion/adb_shell
+pywebview (BSD 3-Clause)                                    https://github.com/r0x0r/pywebview
+pythonnet (MIT)                                             https://github.com/pythonnet/pythonnet
+PyAudioWPatch / PortAudio (MIT)                             https://github.com/s0d3s/PyAudioWPatch
+python-zeroconf (LGPL 2.1)                                  https://github.com/python-zeroconf/python-zeroconf
+
+and the libraries these depend on, under their own licenses (license texts are in the
+*.dist-info folders inside _internal where the package ships them).

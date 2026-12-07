@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- E · Reactor: round like the current logo, the boot screen's segmented blue ring around an ice-blue disc -->
+  <defs>
+    <radialGradient id="disc" cx="0.5" cy="0.45" r="0.6">
+      <stop offset="0" stop-color="#E9F6FF"/>
+      <stop offset="1" stop-color="#A8D8FB"/>
+    </radialGradient>
+    <mask id="gap">
+      <rect width="512" height="512" fill="#fff"/>
+      <polygon points="256,226 136,424 376,424" fill="#000"/>
+    </mask>
+  </defs>
+  <circle cx="256" cy="256" r="248" fill="#081127"/>
+  <circle cx="256" cy="256" r="222" fill="none" stroke="#2F55C8" stroke-width="30" stroke-dasharray="44 14"/>
+  <path d="M 86 140 A 206 206 0 0 1 300 55" fill="none" stroke="#74B9F2" stroke-width="8" stroke-linecap="round"/>
+  <path d="M 426 372 A 206 206 0 0 1 212 457" fill="none" stroke="#74B9F2" stroke-width="8" stroke-linecap="round"/>
+  <circle cx="256" cy="256" r="178" fill="url(#disc)"/>
+  <rect x="146" y="162" width="220" height="154" rx="24" fill="none" stroke="#2F55C8" stroke-width="26" mask="url(#gap)"/>
+  <polygon points="256,294 202,372 310,372" fill="#F4D86A" stroke="#E9C24A" stroke-width="18" stroke-linejoin="round"/>
+</svg>
